@@ -1,5 +1,5 @@
 """Tests for MygramClient."""
-import asyncio
+import inspect
 
 import pytest
 
@@ -984,8 +984,8 @@ class TestAsyncContextManager:
         client = MygramClient()
         assert hasattr(client, "__aenter__")
         assert hasattr(client, "__aexit__")
-        assert asyncio.iscoroutinefunction(client.__aenter__)
-        assert asyncio.iscoroutinefunction(client.__aexit__)
+        assert inspect.iscoroutinefunction(client.__aenter__)
+        assert inspect.iscoroutinefunction(client.__aexit__)
 
     @pytest.mark.asyncio
     async def test_context_manager_connects_and_disconnects(self):
