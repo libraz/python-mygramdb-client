@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-11-28
+
+Maintenance release. The client API and its behaviour are unchanged.
+
+### Added
+
+- Python 3.15 is listed in the package classifiers and covered by the CI test
+  matrix.
+
 ## [1.6.0] - 2026-11-06
 
 ### Changed
@@ -371,7 +380,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Input validation and error handling
 - Full type hints with dataclasses
 
-[Unreleased]: https://github.com/libraz/python-mygramdb-client/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/libraz/python-mygramdb-client/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/libraz/python-mygramdb-client/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/libraz/python-mygramdb-client/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/libraz/python-mygramdb-client/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/libraz/python-mygramdb-client/compare/v1.3.0...v1.4.0
