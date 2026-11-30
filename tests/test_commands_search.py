@@ -768,3 +768,85 @@ class TestCountQueryMode:
                 "alpha",
                 CountOptions(query_mode="nope"),  # type: ignore[arg-type]
             )
+
+
+class TestQueryLengthBudget:
+    """
+    The client applies ``max_query_length`` the way the server counts it: search
+    text, AND / NOT terms, filter columns and values, the sort column and the
+    highlight tags, in code points.
+    """
+
+    @staticmethod
+    def limited_client(max_length: int) -> MygramClient:
+        client = unreachable_client()
+        client.config.max_query_length = max_length
+        return client
+
+    async def test_search_counts_equality_filters(self):
+        with pytest.raises(InputValidationError, match="exceeds maximum"):
+            await self.limited_client(10).search(
+                "articles", "q", SearchOptions(filters={"category": "abcdef"})
+            )
+
+    async def test_search_counts_filter_conditions(self):
+        with pytest.raises(InputValidationError, match="exceeds maximum"):
+            await self.limited_client(10).search(
+                "articles",
+                "q",
+                SearchOptions(
+                    filter_conditions=[FilterCondition("views", "123456", FilterOp.GTE)]
+                ),
+            )
+
+    async def test_search_counts_presence_filter_column(self):
+        with pytest.raises(InputValidationError, match="exceeds maximum"):
+            await self.limited_client(10).search(
+                "articles",
+                "q",
+                SearchOptions(
+                    filter_conditions=[FilterCondition("deleted_at", op=FilterOp.IS_NULL)]
+                ),
+            )
+
+    async def test_search_counts_sort_column(self):
+        with pytest.raises(InputValidationError, match="exceeds maximum"):
+            await self.limited_client(10).search(
+                "articles", "q", SearchOptions(sort_column="created_at")
+            )
+
+    async def test_search_counts_default_highlight_tags(self):
+        # The server counts its default <em></em> (9 code points) when no TAG is sent.
+        with pytest.raises(InputValidationError, match="exceeds maximum"):
+            await self.limited_client(10).search(
+                "articles", "ab", SearchOptions(highlight=HighlightOptions())
+            )
+
+    async def test_count_counts_filters(self):
+        with pytest.raises(InputValidationError, match="exceeds maximum"):
+            await self.limited_client(10).count(
+                "articles",
+                "",
+                CountOptions(
+                    query_mode=QueryMode.MATCH_ALL, filters={"category": "abcdef"}
+                ),
+            )
+
+    async def test_facet_counts_filters(self):
+        with pytest.raises(InputValidationError, match="exceeds maximum"):
+            await self.limited_client(10).facet(
+                "articles", "status", FacetOptions(filters={"category": "abcdef"})
+            )
+
+    def test_zero_disables_the_limit(self):
+        client = MygramClient(ClientConfig(max_query_length=0))
+        commands: list = []
+
+        async def capture(command):
+            commands.append(command)
+            return "OK RESULTS 0"
+
+        client._connected = True
+        client.send_command = capture  # type: ignore[assignment]
+        asyncio.run(client.search("articles", "x" * 300))
+        assert commands

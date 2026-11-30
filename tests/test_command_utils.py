@@ -6,7 +6,13 @@ on the wire; the command builders that consume them are asserted in the
 """
 import pytest
 
-from mygramdb_client import HighlightOptions, parse_table_identity, qualify_table_identity
+from mygramdb_client import (
+    FilterCondition,
+    FilterOp,
+    HighlightOptions,
+    parse_table_identity,
+    qualify_table_identity,
+)
 from mygramdb_client.command_utils import (
     MAX_HIGHLIGHT_TAG_BYTES,
     calculate_query_expression_length,
@@ -111,6 +117,28 @@ class TestCalculateQueryExpressionLength:
         length = calculate_query_expression_length("hello", ["world"], ["bad"])
         assert length == 13
 
+    def test_counts_filter_columns_and_values(self):
+        length = calculate_query_expression_length(
+            "q",
+            filters={"lang": "ja"},
+            filter_conditions=[
+                FilterCondition("views", "100", FilterOp.GTE),
+                FilterCondition("deleted_at", op=FilterOp.IS_NULL),
+            ],
+        )
+        assert length == 1 + 6 + 8 + 10
+
+    def test_counts_sort_column(self):
+        assert calculate_query_expression_length("q", sort_column="created_at") == 11
+
+    def test_counts_highlight_tags(self):
+        assert calculate_query_expression_length("q", highlight=HighlightOptions()) == 10
+        custom = HighlightOptions(open_tag="<b>", close_tag="</b>")
+        assert calculate_query_expression_length("q", highlight=custom) == 8
+
+    def test_counts_code_points(self):
+        assert calculate_query_expression_length("検索", filters={"列": "値"}) == 4
+
 
 class TestEnsureQueryLengthWithinLimit:
     """Tests for ensure_query_length_within_limit function."""
@@ -128,6 +156,13 @@ class TestEnsureQueryLengthWithinLimit:
     def test_with_terms_exceeds_limit_raises_error(self):
         with pytest.raises(InputValidationError):
             ensure_query_length_within_limit("hello", 5, ["world"])
+
+    def test_filters_exceed_limit(self):
+        with pytest.raises(InputValidationError):
+            ensure_query_length_within_limit("q", 5, filters={"lang": "ja"})
+
+    def test_zero_disables_the_limit(self):
+        ensure_query_length_within_limit("x" * 300, 0, filters={"lang": "ja"})
 
 
 class TestValidateTableName:

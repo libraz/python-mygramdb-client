@@ -19,6 +19,10 @@ _IDENTIFIER_DELIMITERS = ('"', "'", "\\")
 MAX_HIGHLIGHT_TAG_BYTES = 256
 
 
+# Tags the server applies, and counts toward max_query_length, when HIGHLIGHT names none.
+_DEFAULT_HIGHLIGHT_OPEN = "<em>"
+_DEFAULT_HIGHLIGHT_CLOSE = "</em>"
+
 # Operators that take no value token on the wire.
 _PRESENCE_OPS = frozenset({FilterOp.IS_NULL.value, FilterOp.IS_NOT_NULL.value})
 
@@ -317,28 +321,44 @@ def calculate_query_expression_length(
     query: str,
     and_terms: Optional[List[str]] = None,
     not_terms: Optional[List[str]] = None,
+    *,
+    filters: Optional[Dict[str, str]] = None,
+    filter_conditions: Optional[List[FilterCondition]] = None,
+    sort_column: Optional[str] = None,
+    highlight: Optional[HighlightOptions] = None,
 ) -> int:
     """
-    Calculate the total length of a query expression.
+    Calculate the length the server checks against ``api.max_query_length``.
+
+    The server sums, in code points, the search text, the AND and NOT terms,
+    every filter column and value, the sort column and the highlight tags. A
+    HIGHLIGHT clause without tags counts the server's default ``<em>`` and
+    ``</em>``; an ``IS NULL`` / ``IS NOT NULL`` filter counts its column only.
 
     Args:
         query: The main query string.
         and_terms: Optional list of AND terms.
         not_terms: Optional list of NOT terms.
+        filters: Equality filters, ``column -> value``.
+        filter_conditions: Filters with an explicit operator.
+        sort_column: The SORT column, if any.
+        highlight: The HIGHLIGHT options, if the clause is sent.
 
     Returns:
         Total character length of the expression.
     """
     total = len(query)
-
-    if and_terms:
-        for term in and_terms:
-            total += len(term)
-
-    if not_terms:
-        for term in not_terms:
-            total += len(term)
-
+    total += sum(len(term) for term in and_terms or [])
+    total += sum(len(term) for term in not_terms or [])
+    total += sum(len(key) + len(value) for key, value in (filters or {}).items())
+    total += sum(len(c.column) + len(c.value) for c in filter_conditions or [])
+    if sort_column:
+        total += len(sort_column)
+    if highlight is not None:
+        if highlight.open_tag:
+            total += len(highlight.open_tag) + len(highlight.close_tag)
+        else:
+            total += len(_DEFAULT_HIGHLIGHT_OPEN) + len(_DEFAULT_HIGHLIGHT_CLOSE)
     return total
 
 
@@ -347,20 +367,39 @@ def ensure_query_length_within_limit(
     max_length: int,
     and_terms: Optional[List[str]] = None,
     not_terms: Optional[List[str]] = None,
+    *,
+    filters: Optional[Dict[str, str]] = None,
+    filter_conditions: Optional[List[FilterCondition]] = None,
+    sort_column: Optional[str] = None,
+    highlight: Optional[HighlightOptions] = None,
 ) -> None:
     """
-    Validate that the total query expression length is within the limit.
+    Validate that the query expression length is within the limit.
 
     Args:
         query: The main query string.
-        max_length: Maximum allowed length.
+        max_length: Maximum allowed length; 0 disables the check, as on the server.
         and_terms: Optional list of AND terms.
         not_terms: Optional list of NOT terms.
+        filters: Equality filters, ``column -> value``.
+        filter_conditions: Filters with an explicit operator.
+        sort_column: The SORT column, if any.
+        highlight: The HIGHLIGHT options, if the clause is sent.
 
     Raises:
         InputValidationError: If total length exceeds maximum.
     """
-    total_length = calculate_query_expression_length(query, and_terms, not_terms)
+    if max_length <= 0:
+        return
+    total_length = calculate_query_expression_length(
+        query,
+        and_terms,
+        not_terms,
+        filters=filters,
+        filter_conditions=filter_conditions,
+        sort_column=sort_column,
+        highlight=highlight,
+    )
 
     if total_length > max_length:
         raise InputValidationError(

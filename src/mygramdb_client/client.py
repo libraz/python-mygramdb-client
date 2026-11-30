@@ -419,6 +419,10 @@ class MygramClient:
             self.config.max_query_length,
             opts.and_terms,
             opts.not_terms,
+            filters=opts.filters,
+            filter_conditions=opts.filter_conditions,
+            sort_column=opts.sort_column,
+            highlight=opts.highlight,
         )
 
         parts: List[str] = ["SEARCH", table]
@@ -608,6 +612,8 @@ class MygramClient:
             self.config.max_query_length,
             opts.and_terms,
             opts.not_terms,
+            filters=opts.filters,
+            filter_conditions=opts.filter_conditions,
         )
 
         parts: List[str] = ["COUNT", table]
@@ -936,6 +942,8 @@ class MygramClient:
             self.config.max_query_length,
             opts.and_terms,
             opts.not_terms,
+            filters=opts.filters,
+            filter_conditions=opts.filter_conditions,
         )
 
         # The search text follows the column directly; FACET has no keyword

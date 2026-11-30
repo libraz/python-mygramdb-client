@@ -34,6 +34,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where `search()` in `BOOLEAN` mode used to say
   `Input for query must not be empty in boolean query mode`
 
+### Fixed
+
+- The `max_query_length` check counts what the server counts: filter columns
+  and values, the sort column and the highlight tags (the server's default
+  `<em>` / `</em>` when none are set), not only the query and AND / NOT terms,
+  so a request the server would refuse with `3005` is refused before sending.
+  `max_query_length=0` disables the check, as it does on the server, instead
+  of refusing every non-empty query
+
 ## [1.6.1] - 2026-11-28
 
 Maintenance release. The client API and its behaviour are unchanged.
