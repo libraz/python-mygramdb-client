@@ -364,8 +364,9 @@ from mygramdb_client import (
 
 ```bash
 rye sync              # 依存関係をインストール
-rye run pytest        # テストを実行
-rye run pytest -v     # テストを実行（詳細表示）
+rye run pytest        # ユニットテストを実行（e2e スイートはオプトインでスキップ）
+rye run pytest -v     # ユニットテストを実行（詳細表示）
+tests/docker/run-e2e.sh   # スクリプトが起動するサーバーで e2e スイートを実行
 rye run flake8 src tests  # リント
 ```
 

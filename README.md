@@ -399,8 +399,9 @@ from mygramdb_client import (
 
 ```bash
 rye sync              # Install dependencies
-rye run pytest        # Run tests
-rye run pytest -v     # Run tests (verbose)
+rye run pytest        # Run unit tests (the e2e suite is opt-in and skipped)
+rye run pytest -v     # Run unit tests (verbose)
+tests/docker/run-e2e.sh   # Run the e2e suite against a server it starts
 rye run flake8 src tests  # Lint
 ```
 

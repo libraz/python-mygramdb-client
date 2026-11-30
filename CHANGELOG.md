@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Search query must not be empty; use match-all mode to list every row`
   where `search()` in `BOOLEAN` mode used to say
   `Input for query must not be empty in boolean query mode`
+- The e2e suite is opt-in: `tests/test_e2e.py` runs only with `MYGRAM_E2E=1`
+  or `MYGRAM_E2E_SEEDED=1` (set by `tests/docker/run-e2e.sh`), so a plain
+  `pytest` no longer connects to whatever server listens on `MYGRAM_PORT`
 
 ### Fixed
 

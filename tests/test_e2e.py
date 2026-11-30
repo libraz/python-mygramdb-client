@@ -1,8 +1,11 @@
 """
 End-to-end tests for MygramDB client against a real server.
 
-These tests require a running MygramDB server on localhost:11016.
-Tests are skipped if the server is not available.
+The suite is opt-in: it runs only with MYGRAM_E2E=1 (or MYGRAM_E2E_SEEDED=1,
+which tests/docker/run-e2e.sh sets for the server it starts) and talks to
+MYGRAM_HOST:MYGRAM_PORT (default 127.0.0.1:11016). Without the gate the module
+is skipped at import, before any connection is attempted, so a plain pytest
+never reaches a server it did not start.
 """
 import asyncio
 import os
@@ -48,6 +51,14 @@ TEST_ADMIN_TOKEN = os.environ.get("MYGRAM_ADMIN_TOKEN", "")
 # fixed dataset in tests/docker/mysql-init. Only then can we assert exact result
 # sets; against an arbitrary developer server these are skipped.
 SEEDED = os.environ.get("MYGRAM_E2E_SEEDED") == "1"
+
+# The suite sends administrative and state-changing commands (CACHE CLEAR,
+# OPTIMIZE, SET, SYNC STOP), so it never runs against whatever happens to listen.
+if not (SEEDED or os.environ.get("MYGRAM_E2E") == "1"):
+    pytest.skip(
+        "e2e suite is opt-in: set MYGRAM_E2E=1 to run it against MYGRAM_HOST:MYGRAM_PORT",
+        allow_module_level=True,
+    )
 
 
 def e2e_config(**overrides) -> ClientConfig:
