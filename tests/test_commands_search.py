@@ -11,6 +11,7 @@ import pytest
 from mygramdb_client import (
     ClientConfig,
     CountOptions,
+    FacetOptions,
     FilterCondition,
     FilterOp,
     HighlightOptions,
@@ -478,3 +479,292 @@ class TestSearchRaw:
         assert "HIGHLIGHT" in commands[0]
         assert result.results[0].primary_key == "pk1"
         assert result.results[0].snippet == "the <em>a</em> snippet"
+
+
+# ---------------------------------------------------------------------------
+# Match-all queries, presence filters and count query mode (v1.14+)
+# ---------------------------------------------------------------------------
+
+
+class TestMatchAllQueries:
+    """Match-all sends no search expression at all, never ``""`` (v1.14+)."""
+
+    async def test_search_has_no_expression_token(self):
+        cmd = await build_search_command(
+            "articles", "", SearchOptions(query_mode=QueryMode.MATCH_ALL, limit=5)
+        )
+        assert cmd == "SEARCH articles LIMIT 5"
+
+    async def test_search_without_any_clause(self):
+        cmd = await build_search_command(
+            "articles", "", SearchOptions(query_mode=QueryMode.MATCH_ALL, limit=0)
+        )
+        assert cmd == "SEARCH articles"
+
+    async def test_search_with_not_filter_and_limit(self):
+        cmd = await build_search_command(
+            "articles",
+            "",
+            SearchOptions(
+                query_mode=QueryMode.MATCH_ALL,
+                not_terms=["spam"],
+                filters={"lang": "ja"},
+                filter_conditions=[FilterCondition("views", "100", FilterOp.GTE)],
+                limit=10,
+                offset=20,
+            ),
+        )
+        assert cmd == (
+            "SEARCH articles NOT spam FILTER lang = ja "
+            "FILTER views >= 100 LIMIT 20,10"
+        )
+
+    async def test_search_with_sort_other_than_score(self):
+        cmd = await build_search_command(
+            "articles",
+            "",
+            SearchOptions(
+                query_mode=QueryMode.MATCH_ALL, sort_column="views", limit=5
+            ),
+        )
+        assert cmd == "SEARCH articles SORT views DESC LIMIT 5"
+
+    async def test_count_has_no_expression_token(self):
+        cmd = await capture_command(
+            lambda client: client.count(
+                "articles", "", CountOptions(query_mode=QueryMode.MATCH_ALL)
+            )
+        )
+        assert cmd == "COUNT articles"
+
+    async def test_count_with_not_and_filter(self):
+        cmd = await capture_command(
+            lambda client: client.count(
+                "articles",
+                "",
+                CountOptions(
+                    query_mode=QueryMode.MATCH_ALL,
+                    not_terms=["spam"],
+                    filters={"lang": "ja"},
+                ),
+            )
+        )
+        assert cmd == "COUNT articles NOT spam FILTER lang = ja"
+
+    async def test_facet_without_query_is_unchanged(self):
+        cmd = await capture_command(
+            lambda client: client.facet(
+                "articles", "category", FacetOptions(limit=0)
+            )
+        )
+        assert cmd == "FACET articles category"
+
+
+class TestBlankQueryRefusal:
+    """A blank query is refused before anything is sent (v1.14+)."""
+
+    BLANKS = ["", " ", "  ", "\u3000", "\u0085", "\u00a0", " \u3000\u0085 "]
+
+    @pytest.mark.parametrize("mode", [QueryMode.LITERAL, QueryMode.BOOLEAN])
+    @pytest.mark.parametrize("query", BLANKS)
+    def test_search_refuses_blank_query(self, mode, query):
+        with pytest.raises(InputValidationError, match="must not be empty"):
+            asyncio.run(
+                unreachable_client().search(
+                    "articles", query, SearchOptions(query_mode=mode)
+                )
+            )
+
+    @pytest.mark.parametrize("mode", [QueryMode.LITERAL, QueryMode.BOOLEAN])
+    @pytest.mark.parametrize("query", BLANKS)
+    def test_count_refuses_blank_query(self, mode, query):
+        with pytest.raises(InputValidationError, match="must not be empty"):
+            asyncio.run(
+                unreachable_client().count(
+                    "articles", query, CountOptions(query_mode=mode)
+                )
+            )
+
+    def test_message_points_at_match_all(self):
+        with pytest.raises(InputValidationError, match="use match-all mode"):
+            asyncio.run(unreachable_client().search("articles", ""))
+
+    @pytest.mark.parametrize("query", ["　", "\u0085", "  "])
+    def test_search_raw_refuses_blank_expression(self, query):
+        with pytest.raises(InputValidationError, match="must not be empty"):
+            asyncio.run(unreachable_client().search_raw("articles", query))
+
+    def test_zero_width_space_is_not_blank(self):
+        # U+200B is not White_Space, so it is search text.
+        commands, _ = run_capturing(lambda c: c.search("articles", "\u200b"))
+        assert commands
+
+    @pytest.mark.parametrize("query", [" ", "　", "x", "\u0085"])
+    def test_match_all_refuses_any_query_text(self, query):
+        with pytest.raises(InputValidationError, match="must be empty in match-all"):
+            asyncio.run(
+                unreachable_client().search(
+                    "articles", query, SearchOptions(query_mode=QueryMode.MATCH_ALL)
+                )
+            )
+
+    @pytest.mark.parametrize("query", [" ", "x"])
+    def test_count_match_all_refuses_any_query_text(self, query):
+        with pytest.raises(InputValidationError, match="must be empty in match-all"):
+            asyncio.run(
+                unreachable_client().count(
+                    "articles", query, CountOptions(query_mode=QueryMode.MATCH_ALL)
+                )
+            )
+
+
+class TestMatchAllRefusesTextClauses:
+    """HIGHLIGHT, FUZZY and SORT ``_score`` need search text (v1.14+)."""
+
+    @pytest.mark.parametrize(
+        "options",
+        [
+            SearchOptions(query_mode=QueryMode.MATCH_ALL, highlight=HighlightOptions()),
+            SearchOptions(query_mode=QueryMode.MATCH_ALL, fuzzy=1),
+            SearchOptions(query_mode=QueryMode.MATCH_ALL, sort_column="_score"),
+        ],
+    )
+    def test_search_refuses(self, options):
+        with pytest.raises(InputValidationError, match="require search text"):
+            asyncio.run(unreachable_client().search("articles", "", options))
+
+    def test_search_with_highlights_refuses(self):
+        with pytest.raises(InputValidationError, match="require search text"):
+            asyncio.run(
+                unreachable_client().search_with_highlights(
+                    "articles", "", SearchOptions(query_mode=QueryMode.MATCH_ALL)
+                )
+            )
+
+
+class TestPresenceFilters:
+    """``IS NULL`` / ``IS NOT NULL`` put no value token on the wire (v1.14+)."""
+
+    async def test_is_null(self):
+        cmd = await build_search_command(
+            "articles",
+            "python",
+            SearchOptions(
+                limit=5,
+                filter_conditions=[FilterCondition("deleted_at", op=FilterOp.IS_NULL)],
+            ),
+        )
+        assert cmd == "SEARCH articles python FILTER deleted_at IS NULL LIMIT 5"
+
+    async def test_is_not_null(self):
+        cmd = await build_search_command(
+            "articles",
+            "python",
+            SearchOptions(
+                limit=5,
+                filter_conditions=[
+                    FilterCondition("deleted_at", op=FilterOp.IS_NOT_NULL)
+                ],
+            ),
+        )
+        assert cmd == "SEARCH articles python FILTER deleted_at IS NOT NULL LIMIT 5"
+
+    async def test_followed_by_another_clause(self):
+        cmd = await build_search_command(
+            "articles",
+            "python",
+            SearchOptions(
+                limit=5,
+                filter_conditions=[
+                    FilterCondition("a", op=FilterOp.IS_NULL),
+                    FilterCondition("b", "1", FilterOp.GT),
+                ],
+            ),
+        )
+        assert cmd == (
+            "SEARCH articles python FILTER a IS NULL FILTER b > 1 LIMIT 5"
+        )
+
+    async def test_count_and_match_all(self):
+        cmd = await capture_command(
+            lambda client: client.count(
+                "articles",
+                "",
+                CountOptions(
+                    query_mode=QueryMode.MATCH_ALL,
+                    filter_conditions=[FilterCondition("a", op=FilterOp.IS_NOT_NULL)],
+                ),
+            )
+        )
+        assert cmd == "COUNT articles FILTER a IS NOT NULL"
+
+    async def test_facet(self):
+        cmd = await capture_command(
+            lambda client: client.facet(
+                "articles",
+                "category",
+                FacetOptions(
+                    limit=0,
+                    filter_conditions=[FilterCondition("a", op=FilterOp.IS_NULL)],
+                ),
+            )
+        )
+        assert cmd == "FACET articles category FILTER a IS NULL"
+
+    def test_positional_construction_still_works(self):
+        condition = FilterCondition("views", "100", FilterOp.GTE)
+        assert (condition.column, condition.value, condition.op) == (
+            "views", "100", FilterOp.GTE,
+        )
+        assert FilterCondition("a", op=FilterOp.IS_NULL).value == ""
+
+    @pytest.mark.parametrize("op", [FilterOp.IS_NULL, FilterOp.IS_NOT_NULL])
+    def test_value_is_refused(self, op):
+        options = SearchOptions(filter_conditions=[FilterCondition("a", "x", op)])
+        with pytest.raises(InputValidationError, match="take no value"):
+            asyncio.run(unreachable_client().search("articles", "python", options))
+
+    def test_value_is_refused_by_count(self):
+        options = CountOptions(
+            filter_conditions=[FilterCondition("a", "x", FilterOp.IS_NULL)]
+        )
+        with pytest.raises(InputValidationError, match="take no value"):
+            asyncio.run(unreachable_client().count("articles", "python", options))
+
+    def test_comparison_operator_still_sends_an_empty_value_quoted(self):
+        commands, _ = run_capturing(
+            lambda c: c.search(
+                "articles",
+                "python",
+                SearchOptions(limit=0, filter_conditions=[FilterCondition("a")]),
+            )
+        )
+        assert commands[0] == 'SEARCH articles python FILTER a = ""'
+
+
+class TestCountQueryMode:
+    """COUNT honours ``query_mode`` exactly as SEARCH does (v1.14+)."""
+
+    async def test_boolean_is_unquoted(self):
+        cmd = await capture_command(
+            lambda client: client.count(
+                "articles",
+                "alpha OR beta",
+                CountOptions(query_mode=QueryMode.BOOLEAN),
+            )
+        )
+        assert cmd == "COUNT articles alpha OR beta"
+
+    async def test_literal_is_quoted(self):
+        cmd = await capture_command(
+            lambda client: client.count("articles", "alpha AND beta")
+        )
+        assert cmd == 'COUNT articles "alpha AND beta"'
+
+    async def test_unknown_mode_is_rejected(self):
+        with pytest.raises(InputValidationError, match="Invalid query_mode"):
+            await unreachable_client().count(
+                "articles",
+                "alpha",
+                CountOptions(query_mode="nope"),  # type: ignore[arg-type]
+            )

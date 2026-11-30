@@ -17,11 +17,14 @@ from .command_utils import (
     ensure_safe_filters,
     ensure_safe_string_array,
     escape_query_string,
+    filter_op_takes_value,
+    is_blank,
     quote_command_argument,
     validate_facet_column,
     validate_fuzzy,
     validate_highlight,
     validate_identifier,
+    validate_query_text,
 )
 from .errors import (
     ConnectionError,
@@ -297,18 +300,33 @@ class MygramClient:
         Append every FILTER clause to a command's token list: the equality
         ``filters`` dict first, then the explicit-operator ``filter_conditions``
         (MygramDB v1.9+). Both forms use the same three-token wire shape
-        ``FILTER <column> <op> <value>``.
+        ``FILTER <column> <op> <value>``; ``IS NULL`` / ``IS NOT NULL`` carry no
+        value token (MygramDB v1.14+).
         """
         for key, value in filters.items():
             parts.extend(["FILTER", key, "=", escape_query_string(value)])
         for condition in filter_conditions:
             operator = getattr(condition.op, "value", condition.op)
-            parts.extend([
-                "FILTER",
-                condition.column,
-                str(operator),
-                escape_query_string(condition.value),
-            ])
+            parts.extend(["FILTER", condition.column, str(operator)])
+            if filter_op_takes_value(operator):
+                parts.append(escape_query_string(condition.value))
+
+    @staticmethod
+    def _append_search_expression(
+        parts: List[str], query: str, query_mode: QueryMode
+    ) -> None:
+        """
+        Append the search expression after the table name; nothing in match-all
+        mode. Boolean mode sends the expression verbatim so the server's AST
+        parser sees the operators; quoting it would collapse the whole
+        expression into one literal phrase. The text was validated as non-blank
+        and free of control characters, so it cannot inject a second command.
+        """
+        if query_mode == QueryMode.MATCH_ALL:
+            return
+        parts.append(
+            query if query_mode == QueryMode.BOOLEAN else escape_query_string(query)
+        )
 
     @staticmethod
     def _append_limit_offset(parts: List[str], limit: int, offset: int) -> None:
@@ -344,10 +362,16 @@ class MygramClient:
         still applying filters, sorting, fuzzy matching and highlighting
         (MygramDB v1.10+) — something :meth:`search_raw` cannot express.
 
+        A blank ``query`` is refused before anything is sent. To list every
+        row, set ``options.query_mode`` to :attr:`QueryMode.MATCH_ALL` and pass
+        an empty ``query`` (MygramDB v1.14+); no search expression is sent, and
+        HIGHLIGHT, FUZZY and ``SORT _score`` are refused in that mode.
+
         Args:
             table: Table name to search in.
             query: Search query text, or a boolean expression when
-                   ``options.query_mode`` is :attr:`QueryMode.BOOLEAN`.
+                   ``options.query_mode`` is :attr:`QueryMode.BOOLEAN`; the
+                   empty string when it is :attr:`QueryMode.MATCH_ALL`.
             options: Search options including limit, offset, query_mode,
                      and_terms, not_terms, filters, filter_conditions,
                      sort_column, and sort_desc.
@@ -360,6 +384,8 @@ class MygramClient:
             ConnectionError: If not connected to server.
             TimeoutError: If command times out.
             ProtocolError: If server returns an error.
+            InputValidationError: If an input is invalid, including a blank
+                query outside match-all mode.
         """
         opts = options or SearchOptions()
 
@@ -372,14 +398,14 @@ class MygramClient:
             validate_identifier(key, "filter key")
         ensure_safe_filter_conditions(opts.filter_conditions)
 
-        if opts.query_mode not in (QueryMode.LITERAL, QueryMode.BOOLEAN):
+        validate_query_text(query, opts.query_mode)
+        if opts.query_mode == QueryMode.MATCH_ALL and (
+            opts.highlight is not None
+            or opts.fuzzy > 0
+            or opts.sort_column == "_score"
+        ):
             raise InputValidationError(
-                f"Invalid query_mode {opts.query_mode!r}: "
-                f"must be one of {[m.value for m in QueryMode]}"
-            )
-        if opts.query_mode == QueryMode.BOOLEAN and query == "":
-            raise InputValidationError(
-                "Input for query must not be empty in boolean query mode"
+                "HIGHLIGHT, FUZZY and SORT _score require search text"
             )
 
         if opts.sort_column:
@@ -395,15 +421,8 @@ class MygramClient:
             opts.not_terms,
         )
 
-        # Boolean mode sends the expression verbatim so the server's AST parser
-        # sees the operators; quoting it would collapse the whole expression
-        # into one literal phrase. It was validated above as non-empty and free
-        # of control characters, so it cannot inject a second command.
-        wire_query = (
-            query if opts.query_mode == QueryMode.BOOLEAN
-            else escape_query_string(query)
-        )
-        parts: List[str] = ["SEARCH", table, wire_query]
+        parts: List[str] = ["SEARCH", table]
+        self._append_search_expression(parts, query, opts.query_mode)
 
         # Add AND terms
         for term in opts.and_terms:
@@ -498,7 +517,7 @@ class MygramClient:
         opts = options or SearchRawOptions()
 
         validate_identifier(table, "table name")
-        if raw_query == "":
+        if is_blank(raw_query):
             raise InputValidationError("Input for raw_query must not be empty")
         ensure_safe_command_value(raw_query, "raw_query")
         validate_highlight(opts.highlight)
@@ -550,10 +569,17 @@ class MygramClient:
         """
         Count matching documents in a table.
 
+        ``options.query_mode`` applies as for :meth:`search`: ``LITERAL``
+        quotes the text, ``BOOLEAN`` sends it verbatim, and ``MATCH_ALL``
+        (MygramDB v1.14+) sends no expression and counts every row narrowed by
+        the terms and filters. A blank ``query`` outside match-all mode is
+        refused before anything is sent.
+
         Args:
             table: Table name to count documents in.
-            query: Search query text.
-            options: Count options including and_terms, not_terms, and filters.
+            query: Search query text, or the empty string in match-all mode.
+            options: Count options including query_mode, and_terms, not_terms,
+                     and filters.
 
         Returns:
             Count response containing count and optional debug info.
@@ -562,6 +588,8 @@ class MygramClient:
             ConnectionError: If not connected to server.
             TimeoutError: If command times out.
             ProtocolError: If server returns an error.
+            InputValidationError: If an input is invalid, including a blank
+                query outside match-all mode.
         """
         opts = options or CountOptions()
 
@@ -573,6 +601,7 @@ class MygramClient:
         for key in opts.filters:
             validate_identifier(key, "filter key")
         ensure_safe_filter_conditions(opts.filter_conditions)
+        validate_query_text(query, opts.query_mode)
 
         ensure_query_length_within_limit(
             query,
@@ -581,7 +610,8 @@ class MygramClient:
             opts.not_terms,
         )
 
-        parts: List[str] = ["COUNT", table, escape_query_string(query)]
+        parts: List[str] = ["COUNT", table]
+        self._append_search_expression(parts, query, opts.query_mode)
 
         # Add AND terms
         for term in opts.and_terms:
@@ -1485,6 +1515,8 @@ class MygramClient:
                 info.data_initialized = value == "true"
             elif key == "readiness":
                 info.ready = value == "ready"
+            elif key == "readiness_reason":
+                info.readiness_reason = value
 
         return info
 

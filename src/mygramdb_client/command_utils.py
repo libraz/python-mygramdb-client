@@ -3,7 +3,7 @@ import re
 from typing import Dict, List, Optional
 
 from .errors import InputValidationError
-from .types import FilterCondition, FilterOp, HighlightOptions
+from .types import FilterCondition, FilterOp, HighlightOptions, QueryMode
 from .wire_quoting import is_wire_whitespace, quote_wire_token
 
 # Control characters: 0x00-0x1F and 0x7F
@@ -17,6 +17,10 @@ _IDENTIFIER_DELIMITERS = ('"', "'", "\\")
 # server-side cap (kMaxHighlightTagLength) introduced to prevent response-size
 # amplification from crafted tag values.
 MAX_HIGHLIGHT_TAG_BYTES = 256
+
+
+# Operators that take no value token on the wire.
+_PRESENCE_OPS = frozenset({FilterOp.IS_NULL.value, FilterOp.IS_NOT_NULL.value})
 
 
 def has_control_characters(value: str) -> bool:
@@ -231,13 +235,56 @@ def ensure_safe_filters(filters: Dict[str, str]) -> None:
             )
 
 
+def filter_op_takes_value(op: object) -> bool:
+    """Whether a FILTER operator is followed by a value token on the wire."""
+    return getattr(op, "value", op) not in _PRESENCE_OPS
+
+
+def is_blank(text: str) -> bool:
+    """Whether ``text`` is empty or only whitespace the server's tokenizer splits on."""
+    return all(is_wire_whitespace(ch) for ch in text)
+
+
+def validate_query_text(query: str, query_mode: QueryMode) -> None:
+    """
+    Validate the search text against its query mode (MygramDB v1.14+).
+
+    ``LITERAL`` and ``BOOLEAN`` need text that is not blank, because a blank
+    expression would reach the server as a match-all. ``MATCH_ALL`` sends no
+    expression, so the text must be the empty string.
+
+    Args:
+        query: Search text.
+        query_mode: How the text is interpreted.
+
+    Raises:
+        InputValidationError: When the mode is unknown or the text does not
+            fit it.
+    """
+    if query_mode not in tuple(QueryMode):
+        raise InputValidationError(
+            f"Invalid query_mode {query_mode!r}: "
+            f"must be one of {[m.value for m in QueryMode]}"
+        )
+    if query_mode == QueryMode.MATCH_ALL:
+        if query != "":
+            raise InputValidationError(
+                "Search query must be empty in match-all mode"
+            )
+    elif is_blank(query):
+        raise InputValidationError(
+            "Search query must not be empty; use match-all mode to list every row"
+        )
+
+
 def ensure_safe_filter_conditions(conditions: List[FilterCondition]) -> None:
     """
     Validate a list of comparison filters (MygramDB v1.9+).
 
     The column is sent unquoted on the wire, so it is validated as an
-    identifier; the operator must be one of the six the server accepts; the
-    value is checked for control characters (it is quoted at send time).
+    identifier; the operator must be one the server accepts; the value is
+    checked for control characters (it is quoted at send time). ``IS NULL`` and
+    ``IS NOT NULL`` take no value.
 
     Args:
         conditions: Comparison filters to validate.
@@ -254,6 +301,13 @@ def ensure_safe_filter_conditions(conditions: List[FilterCondition]) -> None:
                 f"filter_conditions[{i}] has invalid operator {op_value!r}: "
                 f"must be one of {sorted(valid_ops)}"
             )
+        if not filter_op_takes_value(op_value):
+            if condition.value != "":
+                raise InputValidationError(
+                    f"filter_conditions[{i}]: IS NULL and IS NOT NULL "
+                    "filters take no value"
+                )
+            continue
         ensure_safe_command_value(
             condition.value, f"filter_conditions[{i}].value"
         )

@@ -374,6 +374,26 @@ tables: articles, users"""
         assert info.data_initialized is False
         assert info.ready is False
 
+    def test_not_ready_reports_the_reason(self):
+        # readiness_reason is present only while not ready (v1.13+).
+        response = (
+            "OK INFO\n"
+            "readiness: not_ready\n"
+            "readiness_reason: Initial load is in progress\n"
+            "END"
+        )
+        info = MygramClient._parse_info_response(response)
+
+        assert info.ready is False
+        assert info.readiness_reason == "Initial load is in progress"
+
+    def test_ready_server_has_no_reason(self):
+        info = MygramClient._parse_info_response(
+            "OK INFO\nreadiness: ready\nEND"
+        )
+
+        assert info.readiness_reason == ""
+
     def test_older_server_without_the_fields_reports_not_ready(self):
         info = MygramClient._parse_info_response("OK INFO\nversion: 1.8.0\nEND")
 

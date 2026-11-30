@@ -34,15 +34,25 @@ class QueryMode(str, Enum):
     than parsed as operators. ``BOOLEAN`` sends the text unquoted so the
     server's AST parser interprets ``AND`` / ``OR`` / ``NOT`` and parentheses —
     combine it with filters, sorting, fuzzy matching and highlighting, which
-    :meth:`MygramClient.search_raw` cannot express.
+    :meth:`MygramClient.search_raw` cannot express. ``MATCH_ALL`` (MygramDB
+    v1.14+) sends no search expression: the query covers every indexed row,
+    narrowed by the AND / NOT terms and filters, and the query text must be
+    empty. HIGHLIGHT, FUZZY and ``SORT _score`` need search text and are
+    refused in this mode.
     """
 
     LITERAL = "literal"
     BOOLEAN = "boolean"
+    MATCH_ALL = "match_all"
 
 
 class FilterOp(str, Enum):
-    """Comparison operator for a FILTER clause (MygramDB v1.9+)."""
+    """
+    Operator for a FILTER clause (MygramDB v1.9+).
+
+    ``IS_NULL`` and ``IS_NOT_NULL`` (MygramDB v1.14+) are presence conditions:
+    they take no value and put no value token on the wire.
+    """
 
     EQ = "="
     NE = "!="
@@ -50,6 +60,8 @@ class FilterOp(str, Enum):
     GTE = ">="
     LT = "<"
     LTE = "<="
+    IS_NULL = "IS NULL"
+    IS_NOT_NULL = "IS NOT NULL"
 
 
 @dataclass
@@ -62,10 +74,11 @@ class FilterCondition:
 
     Example:
         >>> FilterCondition("published_at", "2026-01-01", FilterOp.GTE)
+        >>> FilterCondition("deleted_at", op=FilterOp.IS_NULL)
     """
 
     column: str
-    value: str
+    value: str = ""
     op: FilterOp = FilterOp.EQ
 
 
@@ -179,7 +192,8 @@ class SearchOptions:
     """
     How the server interprets ``query`` (MygramDB v1.10+). ``LITERAL`` quotes
     the text; ``BOOLEAN`` sends it verbatim so ``AND`` / ``OR`` / ``NOT`` and
-    parentheses are parsed as operators.
+    parentheses are parsed as operators. ``MATCH_ALL`` (MygramDB v1.14+) sends
+    no search expression and requires an empty ``query``.
     """
 
     sort_column: Optional[str] = None
@@ -242,6 +256,14 @@ class CountOptions:
 
     filter_conditions: List[FilterCondition] = field(default_factory=list)
     """Comparison filters with an explicit operator (MygramDB v1.9+)."""
+
+    query_mode: QueryMode = QueryMode.LITERAL
+    """
+    How the server interprets ``query`` (MygramDB v1.10+), as for
+    :attr:`SearchOptions.query_mode`. ``MATCH_ALL`` (MygramDB v1.14+) counts
+    every indexed row narrowed by the terms and filters and requires an empty
+    ``query``.
+    """
 
 
 @dataclass
@@ -341,6 +363,12 @@ class ServerInfo:
     inputs as the HTTP health endpoint, so a TCP-only deployment can gate
     traffic without polling HTTP (MygramDB v1.10+). ``False`` against an older
     server, which does not report the field.
+    """
+
+    readiness_reason: str = ""
+    """
+    Why the server is not ready (MygramDB v1.13+); empty when it is ready and
+    against an older server, which does not report the field.
     """
 
 

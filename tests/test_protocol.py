@@ -567,11 +567,14 @@ class TestSearchEmptyAndQuotedQuery:
         asyncio.run(run())
         return captured["command"]
 
-    def test_empty_query_emitted_as_quoted_empty_token(self):
-        """Empty query must be emitted as the explicit "" token."""
-        cmd = self._capture_search_command("")
-        # The token between table and the next clause should be ""
-        assert 'SEARCH articles ""' in cmd
+    def test_empty_query_is_refused_before_sending(self):
+        """An empty query is never sent as ``""``; match-all mode lists every row."""
+        import pytest
+
+        from mygramdb_client.errors import InputValidationError
+
+        with pytest.raises(InputValidationError, match="use match-all mode"):
+            self._capture_search_command("")
 
     def test_query_with_space_is_quoted(self):
         cmd = self._capture_search_command("hello world", limit=10)
