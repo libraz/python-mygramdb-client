@@ -205,7 +205,7 @@ result = await client.search('articles', 'python', SearchOptions(
 
 ### 検索テキストなしの列挙
 
-空白のみのクエリは、検索式のないコマンドに対してサーバーが全行を返すため、送信前に拒否されます。全行を意図して列挙・カウントする場合は、空のクエリと `QueryMode.MATCH_ALL`（MygramDB 1.14 以降）を使います。検索式は送信されず、AND / NOT タームとフィルタ、列によるソート、`limit` / `offset` は引き続き有効です。`highlight`、`fuzzy`、`sort_column='_score'` は検索テキストを必要とするため拒否されます。
+空白のみのクエリは、検索式のないコマンドに対してサーバーが全行を返すため、送信前に拒否されます。全行を意図して列挙・カウントする場合は、空のクエリと `QueryMode.MATCH_ALL`（MygramDB 1.14 以降）を使います。検索式は送信されず、NOT タームとフィルタ、列によるソート、`limit` / `offset` は引き続き有効です。このモードで指定した AND タームは検索語として扱われ、その語の検索になります。`highlight`、`fuzzy`、`sort_column='_score'` は検索テキストを必要とするため拒否されます。
 
 ```python
 from mygramdb_client import CountOptions, FilterCondition, FilterOp, QueryMode, SearchOptions

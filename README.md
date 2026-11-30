@@ -220,9 +220,10 @@ result = await client.search('articles', 'python', SearchOptions(
 A blank query is refused before it is sent, because the server answers a command
 with no search expression with every row. To list or count every row on
 purpose, use `QueryMode.MATCH_ALL` (MygramDB 1.14 or later) with an empty
-query. No search expression is sent; AND / NOT terms, filters, sorting by a
-column and `limit` / `offset` still apply, while `highlight`, `fuzzy` and
-`sort_column='_score'` are refused because they need search text:
+query. No search expression is sent; NOT terms, filters, sorting by a column
+and `limit` / `offset` still apply. AND terms given in this mode are the search
+terms, so the request searches for them rather than every row. `highlight`,
+`fuzzy` and `sort_column='_score'` are refused because they need search text:
 
 ```python
 from mygramdb_client import CountOptions, FilterCondition, FilterOp, QueryMode, SearchOptions

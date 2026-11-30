@@ -36,9 +36,9 @@ class QueryMode(str, Enum):
     combine it with filters, sorting, fuzzy matching and highlighting, which
     :meth:`MygramClient.search_raw` cannot express. ``MATCH_ALL`` (MygramDB
     v1.14+) sends no search expression: the query covers every indexed row,
-    narrowed by the AND / NOT terms and filters, and the query text must be
-    empty. HIGHLIGHT, FUZZY and ``SORT _score`` need search text and are
-    refused in this mode.
+    narrowed by the NOT terms and filters, and the query text must be empty.
+    AND terms given in this mode are the search terms. HIGHLIGHT, FUZZY and
+    ``SORT _score`` need search text and are refused in this mode.
     """
 
     LITERAL = "literal"
@@ -261,8 +261,8 @@ class CountOptions:
     """
     How the server interprets ``query`` (MygramDB v1.10+), as for
     :attr:`SearchOptions.query_mode`. ``MATCH_ALL`` (MygramDB v1.14+) counts
-    every indexed row narrowed by the terms and filters and requires an empty
-    ``query``.
+    every indexed row narrowed by the NOT terms and filters and requires an
+    empty ``query``; AND terms given in this mode are the search terms.
     """
 
 

@@ -11,8 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - MygramDB v1.14.0 protocol
   - `QueryMode.MATCH_ALL` sends no search expression, so `search()` and
-    `count()` cover every indexed row narrowed by the AND / NOT terms and
-    filters; the query must be the empty string. HIGHLIGHT, FUZZY and
+    `count()` cover every indexed row narrowed by the NOT terms and filters;
+    AND terms given in this mode are the search terms. The query must be the
+    empty string. HIGHLIGHT, FUZZY and
     `sort_column="_score"` are refused in this mode
   - `FilterOp.IS_NULL` and `FilterOp.IS_NOT_NULL` send no value token;
     `FilterCondition.value` defaults to `""`, and a non-empty value with these

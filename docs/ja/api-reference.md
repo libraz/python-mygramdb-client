@@ -97,7 +97,7 @@ async def search(
 
 テーブル内のドキュメントを検索します。`query` は必要に応じて自動的にクォートされ（[ワイヤークォート](#ワイヤークォート) を参照）、複数語のフレーズや `AND` のようなリテラルキーワード、Unicode 空白を含むテキストも 1 個のリテラルトークンとしてサーバーに届きます。`AND`/`OR`/`NOT`/グループ化を含むブール式には [`search_raw()`](#search_raw) を使用するか、`options.query_mode` に `QueryMode.BOOLEAN` を指定してください（MygramDB 1.10 以降）。後者ならブール式とフィルタ・ソート・あいまい検索・ハイライトを 1 回の呼び出しで組み合わせられます。
 
-空白のみの `query`（空文字列、またはサーバーのトークナイザーが区切りとして扱う空白だけで、U+3000 と U+0085 を含みます）は、送信前に `InputValidationError` で拒否されます。検索式のないコマンドに対してサーバーは全行を返すためです。意図して全行を列挙する場合は、`options.query_mode` に `QueryMode.MATCH_ALL`（MygramDB 1.14 以降）を指定し、`query` に `""` を渡してください。検索式は送信されず（`SEARCH <table> [AND ...] [NOT ...] [FILTER ...]`）、`highlight`・`fuzzy`・`sort_column="_score"` は検索テキストを必要とするため拒否されます。
+空白のみの `query`（空文字列、またはサーバーのトークナイザーが区切りとして扱う空白だけで、U+3000 と U+0085 を含みます）は、送信前に `InputValidationError` で拒否されます。検索式のないコマンドに対してサーバーは全行を返すためです。意図して全行を列挙する場合は、`options.query_mode` に `QueryMode.MATCH_ALL`（MygramDB 1.14 以降）を指定し、`query` に `""` を渡してください。検索式は送信されず（`SEARCH <table> [AND ...] [NOT ...] [FILTER ...]`）、`highlight`・`fuzzy`・`sort_column="_score"` は検索テキストを必要とするため拒否されます。このモードで指定した AND タームは検索語として扱われ、その語の検索になります。
 
 **パラメータ:**
 - `table` - 検索対象のテーブル名。マルチデータベース構成（MygramDB 1.7 以降）では `database.table` 形式の識別子（例: `app_db.articles`）を渡します。単一データベースのサーバーではテーブル名のみでも動作します。
@@ -154,7 +154,7 @@ async def count(
 ) -> CountResponse
 ```
 
-テーブル内でマッチするドキュメントをカウントします。`options.query_mode` は [`search()`](#search) と同じ意味で、`LITERAL` はテキストを引用し、`BOOLEAN` はそのまま送り、`MATCH_ALL`（MygramDB 1.14 以降）は検索式を送らず、タームとフィルタで絞り込んだ全行を数えます。`MATCH_ALL` 以外で空白のみの `query` を渡すと、送信前に拒否されます。
+テーブル内でマッチするドキュメントをカウントします。`options.query_mode` は [`search()`](#search) と同じ意味で、`LITERAL` はテキストを引用し、`BOOLEAN` はそのまま送り、`MATCH_ALL`（MygramDB 1.14 以降）は検索式を送らず、NOT タームとフィルタで絞り込んだ全行を数えます（このモードで指定した AND タームは検索語として扱われます）。`MATCH_ALL` 以外で空白のみの `query` を渡すと、送信前に拒否されます。
 
 **パラメータ:**
 - `table` - カウント対象のテーブル名

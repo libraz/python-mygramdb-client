@@ -115,7 +115,8 @@ every row. To list every row on purpose, set
 `options.query_mode = QueryMode.MATCH_ALL` (MygramDB 1.14 or later) and pass
 `""` as `query`. No search expression is sent
 (`SEARCH <table> [AND ...] [NOT ...] [FILTER ...]`), and `highlight`, `fuzzy`
-and `sort_column="_score"` are refused, because they need search text.
+and `sort_column="_score"` are refused, because they need search text. AND
+terms given in this mode are the search terms, so the request searches for them.
 
 **Parameters:**
 - `table` - Table name to search in. In a multi-database deployment (MygramDB
@@ -186,7 +187,8 @@ async def count(
 Count matching documents in a table. `options.query_mode` applies as for
 [`search()`](#search): `LITERAL` quotes the text, `BOOLEAN` sends it verbatim,
 and `MATCH_ALL` (MygramDB 1.14 or later) sends no search expression and counts
-every row narrowed by the terms and filters. A blank `query` outside match-all
+every row narrowed by the NOT terms and filters; AND terms given in this mode
+are the search terms. A blank `query` outside match-all
 mode is refused before anything is sent.
 
 **Parameters:**

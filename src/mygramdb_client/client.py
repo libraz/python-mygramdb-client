@@ -365,7 +365,8 @@ class MygramClient:
         A blank ``query`` is refused before anything is sent. To list every
         row, set ``options.query_mode`` to :attr:`QueryMode.MATCH_ALL` and pass
         an empty ``query`` (MygramDB v1.14+); no search expression is sent, and
-        HIGHLIGHT, FUZZY and ``SORT _score`` are refused in that mode.
+        HIGHLIGHT, FUZZY and ``SORT _score`` are refused in that mode. AND
+        terms given in this mode are the search terms.
 
         Args:
             table: Table name to search in.
@@ -576,7 +577,8 @@ class MygramClient:
         ``options.query_mode`` applies as for :meth:`search`: ``LITERAL``
         quotes the text, ``BOOLEAN`` sends it verbatim, and ``MATCH_ALL``
         (MygramDB v1.14+) sends no expression and counts every row narrowed by
-        the terms and filters. A blank ``query`` outside match-all mode is
+        the NOT terms and filters; AND terms given in this mode are the search
+        terms. A blank ``query`` outside match-all mode is
         refused before anything is sent.
 
         Args:
