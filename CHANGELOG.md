@@ -47,6 +47,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `max_query_length=0` disables the check, as it does on the server, instead
   of refusing every non-empty query
 
+### Testing
+
+- The docker e2e stack defaults to the MygramDB 1.14.0 image, which is not
+  published yet; until it is, set `MYGRAMDB_IMAGE` to a local build. The image
+  reference, `MYGRAM_PORT` and `MYGRAM_HTTP_PORT` are taken from the
+  environment under the same names in every MygramDB client
+
 ## [1.6.1] - 2026-11-28
 
 Maintenance release. The client API and its behaviour are unchanged.
