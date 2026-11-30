@@ -108,12 +108,22 @@ literal token; use [`search_raw()`](#search_raw) for boolean
 such an expression with filters, sorting, fuzzy matching and highlighting in
 one call.
 
+A blank `query` (empty, or only whitespace the server's tokenizer splits on,
+including U+3000 and U+0085) is refused with `InputValidationError` before
+anything is sent: the server answers a command with no search expression with
+every row. To list every row on purpose, set
+`options.query_mode = QueryMode.MATCH_ALL` (MygramDB 1.14 or later) and pass
+`""` as `query`. No search expression is sent
+(`SEARCH <table> [AND ...] [NOT ...] [FILTER ...]`), and `highlight`, `fuzzy`
+and `sort_column="_score"` are refused, because they need search text.
+
 **Parameters:**
 - `table` - Table name to search in. In a multi-database deployment (MygramDB
   1.7 or later), pass a `database.table` identity (e.g. `app_db.articles`); a
   bare name still works for single-database servers.
 - `query` - Search query text, or a boolean expression when
-  `options.query_mode` is `QueryMode.BOOLEAN`
+  `options.query_mode` is `QueryMode.BOOLEAN`; the empty string when it is
+  `QueryMode.MATCH_ALL`
 - `options` - Optional search options
 
 **Returns:** `SearchResponse` containing results and total count.
@@ -173,11 +183,15 @@ async def count(
 ) -> CountResponse
 ```
 
-Count matching documents in a table.
+Count matching documents in a table. `options.query_mode` applies as for
+[`search()`](#search): `LITERAL` quotes the text, `BOOLEAN` sends it verbatim,
+and `MATCH_ALL` (MygramDB 1.14 or later) sends no search expression and counts
+every row narrowed by the terms and filters. A blank `query` outside match-all
+mode is refused before anything is sent.
 
 **Parameters:**
 - `table` - Table name to count documents in
-- `query` - Search query text
+- `query` - Search query text, or the empty string in match-all mode
 - `options` - Optional count options
 
 **Returns:** `CountResponse` containing count.
@@ -234,7 +248,8 @@ async def info() -> ServerInfo
 Get server information.
 
 **Returns:** `ServerInfo` with version, uptime, statistics, plus
-`data_initialized` and `ready` (MygramDB 1.10 or later).
+`data_initialized` and `ready` (MygramDB 1.10 or later) and, while the server is
+not ready, `readiness_reason` (MygramDB 1.13 or later).
 
 #### get_config()
 
@@ -587,7 +602,7 @@ class SearchOptions:
     not_terms: List[str] = field(default_factory=list)
     filters: Dict[str, str] = field(default_factory=dict)          # equality filters
     filter_conditions: List[FilterCondition] = field(default_factory=list)  # comparison filters (MygramDB 1.9+)
-    query_mode: QueryMode = QueryMode.LITERAL     # BOOLEAN parses AND/OR/NOT (MygramDB 1.10+)
+    query_mode: QueryMode = QueryMode.LITERAL     # BOOLEAN parses AND/OR/NOT (1.10+); MATCH_ALL sends no expression (1.14+)
     sort_column: Optional[str] = None             # "_score" for BM25 relevance; None = primary key
     sort_desc: bool = True
     fuzzy: int = 0                                # Levenshtein distance 0/1/2
@@ -608,6 +623,7 @@ Requires MygramDB 1.10 or later.
 class QueryMode(str, Enum):
     LITERAL = "literal"   # default: query text is quoted and matched literally
     BOOLEAN = "boolean"   # query text is sent verbatim and parsed as an expression
+    MATCH_ALL = "match_all"  # no search expression is sent (MygramDB 1.14+)
 ```
 
 `BOOLEAN` combines a boolean expression with the typed option set (filters,
@@ -615,6 +631,10 @@ sorting, fuzzy matching, highlighting) — something `search_raw()` cannot
 express. `LITERAL` is the default on every surface, so `alpha AND beta` does not
 change meaning when an application moves between TCP, HTTP, and the typed
 clients.
+
+`MATCH_ALL` requires MygramDB 1.14 or later and an empty `query`; any other
+text, including whitespace, is refused before sending. `LITERAL` and `BOOLEAN`
+refuse a blank `query`.
 
 ### FilterOp
 
@@ -628,7 +648,13 @@ class FilterOp(str, Enum):
     GTE = ">="
     LT = "<"
     LTE = "<="
+    IS_NULL = "IS NULL"          # MygramDB 1.14+, takes no value
+    IS_NOT_NULL = "IS NOT NULL"  # MygramDB 1.14+, takes no value
 ```
+
+`IS_NULL` and `IS_NOT_NULL` need MygramDB 1.14 or later. They put no value
+token on the wire (`FILTER <column> IS NULL`), and a non-empty `value` with
+them is refused before sending.
 
 ### FilterCondition
 
@@ -638,7 +664,7 @@ Requires MygramDB 1.9 or later.
 @dataclass
 class FilterCondition:
     column: str
-    value: str
+    value: str = ""
     op: FilterOp = FilterOp.EQ
 ```
 
@@ -680,6 +706,7 @@ class CountOptions:
     not_terms: List[str] = field(default_factory=list)
     filters: Dict[str, str] = field(default_factory=dict)
     filter_conditions: List[FilterCondition] = field(default_factory=list)  # MygramDB 1.9+
+    query_mode: QueryMode = QueryMode.LITERAL     # as SearchOptions.query_mode; MATCH_ALL needs 1.14+
 ```
 
 ### FacetOptions
@@ -770,11 +797,15 @@ class ServerInfo:
     tables: List[str] = field(default_factory=list)
     data_initialized: bool = False  # every table finished its initial load (MygramDB 1.10+)
     ready: bool = False             # ready to serve traffic (MygramDB 1.10+)
+    readiness_reason: str = ""      # why the server is not ready; empty when ready (MygramDB 1.13+)
 ```
 
 `data_initialized` and `ready` come from the same inputs as the HTTP health
 endpoint, so a TCP-only deployment can gate traffic without polling HTTP. Both
 read `False` against a pre-1.10 server, which does not report them.
+`readiness_reason` carries the server's explanation (for example
+`Initial load is in progress`) while `ready` is `False`, and stays empty
+against a pre-1.13 server.
 
 ### ReplicationStatus
 
@@ -1038,7 +1069,9 @@ protocol contract. Against an older server the frame is untyped and
 `error_code` is `None`.
 
 `is_transient` is `True` for the codes describing a temporary server state
-(`SERVER_LOADING`, `SERVER_NOT_READY`, `SERVER_BUSY`).
+(`SERVER_LOADING`, `SERVER_NOT_READY`, `SERVER_BUSY`). From MygramDB 1.13 a
+read of a configured table that has no initial data yet also returns
+`SERVER_NOT_READY` (6029).
 
 ### AuthenticationError
 

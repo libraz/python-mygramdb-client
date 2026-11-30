@@ -97,10 +97,12 @@ async def search(
 
 テーブル内のドキュメントを検索します。`query` は必要に応じて自動的にクォートされ（[ワイヤークォート](#ワイヤークォート) を参照）、複数語のフレーズや `AND` のようなリテラルキーワード、Unicode 空白を含むテキストも 1 個のリテラルトークンとしてサーバーに届きます。`AND`/`OR`/`NOT`/グループ化を含むブール式には [`search_raw()`](#search_raw) を使用するか、`options.query_mode` に `QueryMode.BOOLEAN` を指定してください（MygramDB 1.10 以降）。後者ならブール式とフィルタ・ソート・あいまい検索・ハイライトを 1 回の呼び出しで組み合わせられます。
 
+空白のみの `query`（空文字列、またはサーバーのトークナイザーが区切りとして扱う空白だけで、U+3000 と U+0085 を含みます）は、送信前に `InputValidationError` で拒否されます。検索式のないコマンドに対してサーバーは全行を返すためです。意図して全行を列挙する場合は、`options.query_mode` に `QueryMode.MATCH_ALL`（MygramDB 1.14 以降）を指定し、`query` に `""` を渡してください。検索式は送信されず（`SEARCH <table> [AND ...] [NOT ...] [FILTER ...]`）、`highlight`・`fuzzy`・`sort_column="_score"` は検索テキストを必要とするため拒否されます。
+
 **パラメータ:**
 - `table` - 検索対象のテーブル名。マルチデータベース構成（MygramDB 1.7 以降）では `database.table` 形式の識別子（例: `app_db.articles`）を渡します。単一データベースのサーバーではテーブル名のみでも動作します。
 - `query` - 検索クエリ文字列。`options.query_mode` が `QueryMode.BOOLEAN` の
-  場合はブール式
+  場合はブール式、`QueryMode.MATCH_ALL` の場合は空文字列
 - `options` - オプションの検索オプション
 
 **戻り値:** 結果と総数を含む `SearchResponse`。
@@ -152,11 +154,11 @@ async def count(
 ) -> CountResponse
 ```
 
-テーブル内でマッチするドキュメントをカウントします。
+テーブル内でマッチするドキュメントをカウントします。`options.query_mode` は [`search()`](#search) と同じ意味で、`LITERAL` はテキストを引用し、`BOOLEAN` はそのまま送り、`MATCH_ALL`（MygramDB 1.14 以降）は検索式を送らず、タームとフィルタで絞り込んだ全行を数えます。`MATCH_ALL` 以外で空白のみの `query` を渡すと、送信前に拒否されます。
 
 **パラメータ:**
 - `table` - カウント対象のテーブル名
-- `query` - 検索クエリ文字列
+- `query` - 検索クエリ文字列。`MATCH_ALL` の場合は空文字列
 - `options` - オプションのカウントオプション
 
 **戻り値:** カウントを含む `CountResponse`。
@@ -212,7 +214,7 @@ async def info() -> ServerInfo
 
 サーバー情報を取得します。
 
-**戻り値:** バージョン、稼働時間、統計情報に加え、`data_initialized` と `ready`（MygramDB 1.10 以降）を含む `ServerInfo`。
+**戻り値:** バージョン、稼働時間、統計情報に加え、`data_initialized` と `ready`（MygramDB 1.10 以降）、未準備の間は `readiness_reason`（MygramDB 1.13 以降）を含む `ServerInfo`。
 
 #### get_config()
 
@@ -562,7 +564,7 @@ class SearchOptions:
     not_terms: List[str] = field(default_factory=list)
     filters: Dict[str, str] = field(default_factory=dict)          # 等価フィルタ
     filter_conditions: List[FilterCondition] = field(default_factory=list)  # 比較フィルタ（MygramDB 1.9+）
-    query_mode: QueryMode = QueryMode.LITERAL     # BOOLEAN は AND/OR/NOT を解釈（MygramDB 1.10+）
+    query_mode: QueryMode = QueryMode.LITERAL     # BOOLEAN は AND/OR/NOT を解釈（1.10+）、MATCH_ALL は検索式を送らない（1.14+）
     sort_column: Optional[str] = None             # BM25 相関には "_score"。None はプライマリキー
     sort_desc: bool = True
     fuzzy: int = 0                                # レーベンシュタイン距離 0/1/2
@@ -583,12 +585,15 @@ MygramDB 1.10 以降が必要です。
 class QueryMode(str, Enum):
     LITERAL = "literal"   # 既定。クエリ文字列を引用し、リテラルとして一致させる
     BOOLEAN = "boolean"   # クエリ文字列をそのまま送り、式として解釈させる
+    MATCH_ALL = "match_all"  # 検索式を送らない（MygramDB 1.14+）
 ```
 
 `BOOLEAN` はブール式と型付きオプション（フィルタ、ソート、あいまい検索、
 ハイライト）を組み合わせられます。これは `search_raw()` では表現できません。
 どの経路でも `LITERAL` が既定なので、`alpha AND beta` の意味が TCP・HTTP・
 型付きクライアントの間で変わることはありません。
+
+`MATCH_ALL` は MygramDB 1.14 以降が必要で、`query` は空文字列でなければなりません。空白を含むそれ以外のテキストは送信前に拒否されます。`LITERAL` と `BOOLEAN` では、空白のみの `query` が拒否されます。
 
 ### FilterOp
 
@@ -602,7 +607,11 @@ class FilterOp(str, Enum):
     GTE = ">="
     LT = "<"
     LTE = "<="
+    IS_NULL = "IS NULL"          # MygramDB 1.14+、値を取らない
+    IS_NOT_NULL = "IS NOT NULL"  # MygramDB 1.14+、値を取らない
 ```
+
+`IS_NULL` と `IS_NOT_NULL` は MygramDB 1.14 以降が必要です。値のトークンは送信されず（`FILTER <column> IS NULL`）、これらに空でない `value` を渡すと送信前に拒否されます。
 
 ### FilterCondition
 
@@ -612,7 +621,7 @@ MygramDB 1.9 以降が必要です。
 @dataclass
 class FilterCondition:
     column: str
-    value: str
+    value: str = ""
     op: FilterOp = FilterOp.EQ
 ```
 
@@ -654,6 +663,7 @@ class CountOptions:
     not_terms: List[str] = field(default_factory=list)
     filters: Dict[str, str] = field(default_factory=dict)
     filter_conditions: List[FilterCondition] = field(default_factory=list)  # MygramDB 1.9+
+    query_mode: QueryMode = QueryMode.LITERAL     # SearchOptions.query_mode と同じ。MATCH_ALL は 1.14+
 ```
 
 ### FacetOptions
@@ -742,9 +752,10 @@ class ServerInfo:
     tables: List[str] = field(default_factory=list)
     data_initialized: bool = False  # 全テーブルの初期ロードが完了（MygramDB 1.10+）
     ready: bool = False             # トラフィックを受けられる状態（MygramDB 1.10+）
+    readiness_reason: str = ""      # 未準備の理由。準備完了時は空（MygramDB 1.13+）
 ```
 
-`data_initialized` と `ready` は HTTP のヘルスエンドポイントと同じ入力から評価されるため、TCP のみの構成でも HTTP をポーリングせずにトラフィックを制御できます。これらを報告しない 1.10 未満のサーバーに対しては、どちらも `False` になります。
+`data_initialized` と `ready` は HTTP のヘルスエンドポイントと同じ入力から評価されるため、TCP のみの構成でも HTTP をポーリングせずにトラフィックを制御できます。これらを報告しない 1.10 未満のサーバーに対しては、どちらも `False` になります。`readiness_reason` は `ready` が `False` の間、サーバーが返す理由（例: `Initial load is in progress`）を保持し、1.13 未満のサーバーに対しては空のままです。
 
 ### ReplicationStatus
 
@@ -988,7 +999,8 @@ class ServerError(MygramError):
 サーバーはすべての `ERROR` フレームに数値コードを付与し（MygramDB 1.10 以降）、クライアントはそれを `error_code` にデコードします。メッセージの文字列一致ではなくコードで分岐してください。メッセージは変わりうるものですが、コードはプロトコルの契約です。それ以前のサーバーではフレームにコードがなく、`error_code` は `None` になります。
 
 `is_transient` は一時的なサーバー状態を表すコード（`SERVER_LOADING`、
-`SERVER_NOT_READY`、`SERVER_BUSY`）で `True` になります。
+`SERVER_NOT_READY`、`SERVER_BUSY`）で `True` になります。MygramDB 1.13 以降では、
+初期データがまだない設定済みテーブルの読み取りも `SERVER_NOT_READY`（6029）を返します。
 
 ### AuthenticationError
 

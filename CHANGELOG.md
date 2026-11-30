@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- MygramDB v1.14.0 protocol
+  - `QueryMode.MATCH_ALL` sends no search expression, so `search()` and
+    `count()` cover every indexed row narrowed by the AND / NOT terms and
+    filters; the query must be the empty string. HIGHLIGHT, FUZZY and
+    `sort_column="_score"` are refused in this mode
+  - `FilterOp.IS_NULL` and `FilterOp.IS_NOT_NULL` send no value token;
+    `FilterCondition.value` defaults to `""`, and a non-empty value with these
+    operators is refused
+  - `CountOptions.query_mode` applies as for `SearchOptions.query_mode`
+- `ServerInfo.readiness_reason` carries the `readiness_reason` line of `INFO`
+  (MygramDB v1.13.0), empty when the server is ready
+
+### Changed
+
+- A blank query (empty, or only whitespace the server's tokenizer splits on,
+  such as U+3000 or U+0085) is refused before sending in `LITERAL` and
+  `BOOLEAN` mode by `search()` and `count()`, and a blank `search_raw()`
+  expression is refused too. A whitespace-only `BOOLEAN` query or `search_raw()`
+  expression reached the server as no search expression, which the v1.14.0
+  server answers with every row; use `QueryMode.MATCH_ALL` for that on purpose
+- `search()` and `count()` raise `InputValidationError` with the message
+  `Search query must not be empty; use match-all mode to list every row`
+  where `search()` in `BOOLEAN` mode used to say
+  `Input for query must not be empty in boolean query mode`
+
 ## [1.6.1] - 2026-11-28
 
 Maintenance release. The client API and its behaviour are unchanged.

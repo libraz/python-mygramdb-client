@@ -100,7 +100,9 @@ async def search_example():
 ### ドキュメントのカウント
 
 ```python
-from mygramdb_client import MygramClient, CountOptions
+from mygramdb_client import (
+    CountOptions, FilterCondition, FilterOp, MygramClient, QueryMode,
+)
 
 async def count_example():
     client = MygramClient()
@@ -117,8 +119,16 @@ async def count_example():
         filters={'lang': 'ja'}
     ))
 
+    # フィルタだけで絞り込んだ全行（MygramDB 1.14 以降）
+    response = await client.count('articles', '', CountOptions(
+        query_mode=QueryMode.MATCH_ALL,
+        filter_conditions=[FilterCondition('deleted_at', op=FilterOp.IS_NULL)],
+    ))
+
     await client.disconnect()
 ```
+
+空白のみのクエリは送信前に拒否されます。意図して全行を対象にする場合は、空のクエリと `QueryMode.MATCH_ALL` を渡してください。`search()` も同じモードを受け取ります。
 
 ### ID でドキュメントを取得
 

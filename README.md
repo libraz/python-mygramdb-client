@@ -9,7 +9,7 @@
 
 Python client library for [MygramDB](https://github.com/libraz/mygram-db/) — a high-performance in-memory full-text search engine with MySQL replication support.
 
-**Server compatibility:** MygramDB 1.6 or later, with the protocol implemented through 1.12.0. A server rejects options it predates, and an older server's `ERROR` frames carry no numeric code; the [API reference](https://github.com/libraz/python-mygramdb-client/blob/main/docs/en/api-reference.md) marks each option that needs a newer server.
+**Server compatibility:** MygramDB 1.6 or later, with the protocol implemented through 1.14.0. Listing every row without search text (`QueryMode.MATCH_ALL`) and `IS NULL` / `IS NOT NULL` filters need MygramDB 1.14 or later; `ServerInfo.readiness_reason` needs 1.13 or later. A server rejects options it predates, and an older server's `ERROR` frames carry no numeric code; the [API reference](https://github.com/libraz/python-mygramdb-client/blob/main/docs/en/api-reference.md) marks each option that needs a newer server.
 
 <img src="https://raw.githubusercontent.com/libraz/python-mygramdb-client/main/docs/images/request-path.svg" alt="A search call passing from the application through the client's validation and wire-quoting steps to the MygramDB server over TCP, with the response decoded on the way back and MySQL feeding the server through binlog replication." width="960">
 
@@ -205,6 +205,38 @@ result = await client.search('articles', 'python', SearchOptions(
 ))
 ```
 
+`IS NULL` and `IS NOT NULL` (MygramDB 1.14 or later) take no value and send none:
+
+```python
+result = await client.search('articles', 'python', SearchOptions(
+    filter_conditions=[
+        FilterCondition('deleted_at', op=FilterOp.IS_NULL),  # FILTER deleted_at IS NULL
+    ],
+))
+```
+
+### Listing Rows Without Search Text
+
+A blank query is refused before it is sent, because the server answers a command
+with no search expression with every row. To list or count every row on
+purpose, use `QueryMode.MATCH_ALL` (MygramDB 1.14 or later) with an empty
+query. No search expression is sent; AND / NOT terms, filters, sorting by a
+column and `limit` / `offset` still apply, while `highlight`, `fuzzy` and
+`sort_column='_score'` are refused because they need search text:
+
+```python
+from mygramdb_client import CountOptions, FilterCondition, FilterOp, QueryMode, SearchOptions
+
+rows = await client.search('articles', '', SearchOptions(
+    query_mode=QueryMode.MATCH_ALL,                      # SEARCH articles FILTER ...
+    filter_conditions=[FilterCondition('deleted_at', op=FilterOp.IS_NULL)],
+    limit=50,
+))
+total = await client.count('articles', '', CountOptions(query_mode=QueryMode.MATCH_ALL))
+```
+
+`count()` takes the same `query_mode` as `search()`.
+
 ### Facets
 
 `facet()` aggregates distinct filter-column values with document counts,
@@ -304,8 +336,11 @@ polling the HTTP health endpoint:
 ```python
 info = await client.info()
 if not (info.data_initialized and info.ready):
-    ...
+    print(info.readiness_reason)  # e.g. "Initial load is in progress" (MygramDB 1.13 or later)
 ```
+
+Since MygramDB 1.13 a read of a configured table that has no initial data yet
+returns error 6029, which is retryable like the other not-ready errors.
 
 ## Server Administration
 

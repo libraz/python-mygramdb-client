@@ -100,7 +100,9 @@ async def search_example():
 ### Counting Documents
 
 ```python
-from mygramdb_client import MygramClient, CountOptions
+from mygramdb_client import (
+    CountOptions, FilterCondition, FilterOp, MygramClient, QueryMode,
+)
 
 async def count_example():
     client = MygramClient()
@@ -117,8 +119,17 @@ async def count_example():
         filters={'lang': 'en'}
     ))
 
+    # Every row, narrowed by filters only (MygramDB 1.14 or later)
+    response = await client.count('articles', '', CountOptions(
+        query_mode=QueryMode.MATCH_ALL,
+        filter_conditions=[FilterCondition('deleted_at', op=FilterOp.IS_NULL)],
+    ))
+
     await client.disconnect()
 ```
+
+A blank query is refused before it is sent; pass `QueryMode.MATCH_ALL` with an
+empty query to cover every row on purpose. `search()` takes the same mode.
 
 ### Getting a Document by ID
 

@@ -9,7 +9,7 @@
 
 [MygramDB](https://github.com/libraz/mygram-db/) 用の Python クライアントライブラリです。MygramDB は MySQL レプリケーションに対応した高性能なインメモリ全文検索エンジンです。
 
-**対応サーバー:** MygramDB 1.6 以降に対応し、1.12.0 までのプロトコルを実装しています。サーバーは自身より新しいオプションを拒否し、古いサーバーの `ERROR` には数値コードが付きません。新しいサーバーを必要とするオプションは [API リファレンス](docs/ja/api-reference.md)に明記しています。
+**対応サーバー:** MygramDB 1.6 以降に対応し、1.14.0 までのプロトコルを実装しています。検索テキストなしの全行列挙（`QueryMode.MATCH_ALL`）と `IS NULL` / `IS NOT NULL` フィルタには MygramDB 1.14 以降、`ServerInfo.readiness_reason` には 1.13 以降が必要です。サーバーは自身より新しいオプションを拒否し、古いサーバーの `ERROR` には数値コードが付きません。新しいサーバーを必要とするオプションは [API リファレンス](docs/ja/api-reference.md)に明記しています。
 
 <img src="docs/images/request-path-ja.svg" alt="検索の呼び出しがアプリケーションからクライアントの検証とクォート処理を経て TCP で MygramDB サーバーに届き、応答がデコードされて戻る流れと、MySQL が binlog レプリケーションでサーバーを更新する関係を示した図です。" width="960">
 
@@ -193,6 +193,33 @@ result = await client.search('articles', 'python', SearchOptions(
 ))
 ```
 
+`IS NULL` と `IS NOT NULL`（MygramDB 1.14 以降）は値を取らず、値のトークンも送信されません。
+
+```python
+result = await client.search('articles', 'python', SearchOptions(
+    filter_conditions=[
+        FilterCondition('deleted_at', op=FilterOp.IS_NULL),  # FILTER deleted_at IS NULL
+    ],
+))
+```
+
+### 検索テキストなしの列挙
+
+空白のみのクエリは、検索式のないコマンドに対してサーバーが全行を返すため、送信前に拒否されます。全行を意図して列挙・カウントする場合は、空のクエリと `QueryMode.MATCH_ALL`（MygramDB 1.14 以降）を使います。検索式は送信されず、AND / NOT タームとフィルタ、列によるソート、`limit` / `offset` は引き続き有効です。`highlight`、`fuzzy`、`sort_column='_score'` は検索テキストを必要とするため拒否されます。
+
+```python
+from mygramdb_client import CountOptions, FilterCondition, FilterOp, QueryMode, SearchOptions
+
+rows = await client.search('articles', '', SearchOptions(
+    query_mode=QueryMode.MATCH_ALL,                      # SEARCH articles FILTER ...
+    filter_conditions=[FilterCondition('deleted_at', op=FilterOp.IS_NULL)],
+    limit=50,
+))
+total = await client.count('articles', '', CountOptions(query_mode=QueryMode.MATCH_ALL))
+```
+
+`count()` も `search()` と同じ `query_mode` を受け取ります。
+
 ### ファセット
 
 `facet()` はフィルタ列の値ごとの件数を集計し、クエリで範囲を絞り込むこともできます。`limit` と `offset` を受け取り、レスポンスは値の種類の総数を返します。`#` で始まる値もデータとしてそのまま残ります。
@@ -281,8 +308,10 @@ except ServerError as exc:
 ```python
 info = await client.info()
 if not (info.data_initialized and info.ready):
-    ...
+    print(info.readiness_reason)  # 例: "Initial load is in progress"（MygramDB 1.13 以降）
 ```
+
+MygramDB 1.13 以降では、初期データがまだない設定済みテーブルの読み取りはエラー 6029 を返します。これは他の未準備エラーと同様にリトライ可能です。
 
 ## サーバー管理
 
