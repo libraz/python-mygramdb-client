@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-11-30
+
+Follows MygramDB v1.14.0: queries without search text and `IS NULL` /
+`IS NOT NULL` filters. A blank query in `LITERAL` or `BOOLEAN` mode is now
+refused before sending; use `QueryMode.MATCH_ALL` to list every row.
+
 ### Added
 
 - MygramDB v1.14.0 protocol
@@ -50,9 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Testing
 
-- The docker e2e stack defaults to the MygramDB 1.14.0 image, which is not
-  published yet; until it is, set `MYGRAMDB_IMAGE` to a local build. The image
-  reference, `MYGRAM_PORT` and `MYGRAM_HTTP_PORT` are taken from the
+- The docker e2e stack defaults to the MygramDB 1.14.0 image; set
+  `MYGRAMDB_IMAGE` to run it against a local build. The image reference, `MYGRAM_PORT` and `MYGRAM_HTTP_PORT` are taken from the
   environment under the same names in every MygramDB client
 
 ## [1.6.1] - 2026-11-28
@@ -428,7 +433,8 @@ Maintenance release. The client API and its behaviour are unchanged.
 - Input validation and error handling
 - Full type hints with dataclasses
 
-[Unreleased]: https://github.com/libraz/python-mygramdb-client/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/libraz/python-mygramdb-client/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/libraz/python-mygramdb-client/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/libraz/python-mygramdb-client/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/libraz/python-mygramdb-client/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/libraz/python-mygramdb-client/compare/v1.4.0...v1.5.0

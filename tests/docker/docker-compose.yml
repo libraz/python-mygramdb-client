@@ -10,7 +10,8 @@
 #   docker compose -f tests/docker/docker-compose.yml down -v
 #
 # Override the server version with MYGRAMDB_VERSION (defaults to 1.14.0), or the
-# whole image reference with MYGRAMDB_IMAGE (e.g. a local build), and the administrative token with MYGRAM_ADMIN_TOKEN.
+# whole image reference with MYGRAMDB_IMAGE (e.g. a local build), and the
+# administrative token with MYGRAM_ADMIN_TOKEN.
 
 # The project name is declared here rather than inferred from the directory
 # name, which would be "docker" — a name any other stack in a directory called
