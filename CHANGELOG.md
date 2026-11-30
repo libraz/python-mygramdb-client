@@ -36,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Input for query must not be empty in boolean query mode`
 - The e2e suite is opt-in: `tests/test_e2e.py` runs only with `MYGRAM_E2E=1`
   or `MYGRAM_E2E_SEEDED=1` (set by `tests/docker/run-e2e.sh`), so a plain
-  `pytest` no longer connects to whatever server listens on `MYGRAM_PORT`
+  `pytest` no longer connects to whatever server listens on `MYGRAM_PORT`.
+  An e2e run must set `MYGRAM_PORT`; there is no default port any more
 
 ### Fixed
 

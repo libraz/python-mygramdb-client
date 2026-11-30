@@ -16,14 +16,16 @@ Equivalent manual steps:
 
 ```bash
 docker compose -f tests/docker/docker-compose.yml up -d --wait
-MYGRAM_E2E_SEEDED=1 pytest tests/test_e2e.py
+MYGRAM_E2E_SEEDED=1 MYGRAM_PORT=11016 pytest tests/test_e2e.py
 docker compose -f tests/docker/docker-compose.yml down -v
 ```
 
 A plain `pytest` skips `tests/test_e2e.py` without connecting anywhere: the suite
 sends administrative and state-changing commands, so it runs only when
 `MYGRAM_E2E_SEEDED=1` (set by `run-e2e.sh`) or `MYGRAM_E2E=1` says which server it
-may use. To run it against a server you started yourself, unseeded:
+may use. `MYGRAM_PORT` has no default: an e2e run without it fails rather than
+reaching whatever listens on a well-known port. To run the suite against a
+server you started yourself, unseeded:
 
 ```bash
 MYGRAM_E2E=1 MYGRAM_PORT=<port> MYGRAM_ADMIN_TOKEN=<token> pytest tests/test_e2e.py

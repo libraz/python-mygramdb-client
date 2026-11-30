@@ -3,7 +3,8 @@ End-to-end tests for MygramDB client against a real server.
 
 The suite is opt-in: it runs only with MYGRAM_E2E=1 (or MYGRAM_E2E_SEEDED=1,
 which tests/docker/run-e2e.sh sets for the server it starts) and talks to
-MYGRAM_HOST:MYGRAM_PORT (default 127.0.0.1:11016). Without the gate the module
+MYGRAM_HOST:MYGRAM_PORT (host default 127.0.0.1; the port has no default and
+must be set, or the run fails). Without the gate the module
 is skipped at import, before any connection is attempted, so a plain pytest
 never reaches a server it did not start.
 """
@@ -44,7 +45,6 @@ from mygramdb_client.errors import (
 _OPTIONAL_FEATURE_ERRORS = (ProtocolError, ServerError)
 
 TEST_HOST = os.environ.get("MYGRAM_HOST", "127.0.0.1")
-TEST_PORT = int(os.environ.get("MYGRAM_PORT", "11016"))
 TEST_ADMIN_TOKEN = os.environ.get("MYGRAM_ADMIN_TOKEN", "")
 
 # Set to "1" by tests/docker/run-e2e.sh, which boots a server seeded with the
@@ -59,6 +59,14 @@ if not (SEEDED or os.environ.get("MYGRAM_E2E") == "1"):
         "e2e suite is opt-in: set MYGRAM_E2E=1 to run it against MYGRAM_HOST:MYGRAM_PORT",
         allow_module_level=True,
     )
+
+# No default port: an explicit run names the server it may change.
+if not os.environ.get("MYGRAM_PORT", "").isdigit():
+    pytest.fail(
+        "MYGRAM_PORT must name the TCP port of the server under test; there is no default",
+        pytrace=False,
+    )
+TEST_PORT = int(os.environ["MYGRAM_PORT"])
 
 
 def e2e_config(**overrides) -> ClientConfig:

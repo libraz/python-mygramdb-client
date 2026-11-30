@@ -6,7 +6,7 @@
 # is pulled as a published image.
 #
 #   docker compose -f tests/docker/docker-compose.yml up -d --wait
-#   MYGRAM_E2E_SEEDED=1 pytest tests/test_e2e.py
+#   MYGRAM_E2E_SEEDED=1 MYGRAM_PORT=11016 pytest tests/test_e2e.py
 #   docker compose -f tests/docker/docker-compose.yml down -v
 #
 # Override the server version with MYGRAMDB_VERSION (defaults to 1.14.0), or the
