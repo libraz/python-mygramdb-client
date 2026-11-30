@@ -122,6 +122,7 @@ SERVER_AVAILABLE, SERVER_VERSION = asyncio.run(probe_server())
 
 IS_V19 = SERVER_VERSION >= (1, 9, 0)
 IS_V110 = SERVER_VERSION >= (1, 10, 0)
+IS_V114 = SERVER_VERSION >= (1, 14, 0)
 
 # Against an arbitrary developer machine an absent server is a reason to skip.
 # Under the docker harness it is a failure: that harness booted a server and
@@ -1008,6 +1009,82 @@ class TestQuerySurfaceV19:
         )
         assert self._order(ascending) == ["1", "5"]
         assert self._order(descending) == ["5", "1"]
+
+
+@pytest.mark.skipif(
+    not SEEDED or not IS_V114,
+    reason="requires MYGRAM_E2E_SEEDED=1 (docker e2e) and a v1.14+ server",
+)
+class TestQueriesWithoutSearchTextV114:
+    """
+    Queries without search text, boolean COUNT and readiness against the
+    seeded dataset. Five rows are visible: tech {1, 2, 4} and science {3, 5},
+    all with a non-NULL status.
+    """
+
+    TABLE = "testdb.articles"
+
+    @staticmethod
+    def _ids(response) -> list:
+        return sorted(r.primary_key for r in response.results)
+
+    async def test_match_all_search_page_agrees_with_match_all_count(self, client):
+        total = await client.count(self.TABLE, "", CountOptions(query_mode=QueryMode.MATCH_ALL))
+        page = await client.search(
+            self.TABLE, "", SearchOptions(query_mode=QueryMode.MATCH_ALL, limit=2),
+        )
+        assert total.count == 5
+        assert page.total_count == total.count
+        assert len(page.results) == 2
+
+    async def test_match_all_narrowed_by_a_filter(self, client):
+        res = await client.search(
+            self.TABLE, "",
+            SearchOptions(query_mode=QueryMode.MATCH_ALL, filters={"category": "tech"}),
+        )
+        count = await client.count(
+            self.TABLE, "",
+            CountOptions(query_mode=QueryMode.MATCH_ALL, filters={"category": "tech"}),
+        )
+        assert self._ids(res) == ["1", "2", "4"]
+        assert count.count == 3
+
+    async def test_is_null_and_is_not_null_split_the_rows(self, client):
+        is_null = await client.count(
+            self.TABLE, "",
+            CountOptions(
+                query_mode=QueryMode.MATCH_ALL,
+                filter_conditions=[FilterCondition("status", op=FilterOp.IS_NULL)],
+            ),
+        )
+        is_not_null = await client.count(
+            self.TABLE, "",
+            CountOptions(
+                query_mode=QueryMode.MATCH_ALL,
+                filter_conditions=[FilterCondition("status", op=FilterOp.IS_NOT_NULL)],
+            ),
+        )
+        assert is_null.count == 0
+        assert is_not_null.count == 5
+
+    async def test_facet_of_a_filtered_row_set_without_search_text(self, client):
+        resp = await client.facet(self.TABLE, "category", FacetOptions(filters={"status": "1"}))
+        assert [(v.value, v.count) for v in resp.results] == [("tech", 3)]
+
+    async def test_boolean_count_equals_the_boolean_search_total(self, client):
+        search = await client.search(
+            self.TABLE, "ruby OR python", SearchOptions(query_mode=QueryMode.BOOLEAN),
+        )
+        count = await client.count(
+            self.TABLE, "ruby OR python", CountOptions(query_mode=QueryMode.BOOLEAN),
+        )
+        assert search.total_count == 2
+        assert count.count == search.total_count
+
+    async def test_a_ready_server_reports_no_readiness_reason(self, client):
+        info = await client.info()
+        assert info.ready is True
+        assert info.readiness_reason == ""
 
 
 @pytest.mark.skipif(not IS_V110, reason="requires a v1.10+ server")
