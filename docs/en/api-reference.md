@@ -156,7 +156,7 @@ it into a single phrase. Pair with
 [`convert_search_expression()`](#convert_search_expression) to preserve OR /
 grouping semantics that `search()`'s AND/NOT decomposition cannot express.
 Control characters are rejected before the query is sent, so the unquoted
-transport stays injection-safe.
+transport stays injection-safe. `max_query_length` is not checked before sending: how the server splits a raw expression into search text and terms depends on its parse path, so the server enforces the limit and answers `3005` when the expression is too long.
 
 **Parameters:**
 - `table` - Table name (bare or `database.table`)

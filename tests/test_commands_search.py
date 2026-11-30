@@ -594,6 +594,17 @@ class TestBlankQueryRefusal:
         with pytest.raises(InputValidationError, match="must not be empty"):
             asyncio.run(unreachable_client().search_raw("articles", query))
 
+    def test_search_raw_is_not_length_checked(self):
+        # The server enforces max_query_length on raw expressions (3005).
+        raw = "(alpha OR beta) AND " + "x" * 200
+
+        def run(client):
+            client.config.max_query_length = 10
+            return client.search_raw("articles", raw)
+
+        commands, _ = run_capturing(run)
+        assert commands and raw in commands[0]
+
     def test_zero_width_space_is_not_blank(self):
         # U+200B is not White_Space, so it is search text.
         commands, _ = run_capturing(lambda c: c.search("articles", "\u200b"))
