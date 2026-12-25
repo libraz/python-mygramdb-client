@@ -1067,6 +1067,18 @@ class TestQueriesWithoutSearchTextV114:
         assert is_null.count == 0
         assert is_not_null.count == 5
 
+    async def test_highlight_with_is_not_null_stays_in_step(self, client):
+        res = await client.search(
+            self.TABLE, "python",
+            SearchOptions(
+                filter_conditions=[FilterCondition("status", op=FilterOp.IS_NOT_NULL)],
+                highlight=HighlightOptions(),
+            ),
+        )
+        assert res.results
+        assert all("<em>" in row.snippet for row in res.results)
+        assert (await client.count(self.TABLE, "python")).count == res.total_count
+
     async def test_facet_of_a_filtered_row_set_without_search_text(self, client):
         resp = await client.facet(self.TABLE, "category", FacetOptions(filters={"status": "1"}))
         assert [(v.value, v.count) for v in resp.results] == [("tech", 3)]

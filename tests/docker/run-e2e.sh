@@ -66,7 +66,7 @@ trap cleanup EXIT
 # `up` fails with a bind conflict that says nothing about the real cause.
 "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 
-echo "==> Starting e2e stack (${DB_FLAVOR}, mygramdb=${MYGRAMDB_IMAGE:-ghcr.io/libraz/mygram-db:${MYGRAMDB_VERSION:-1.14.0}})"
+echo "==> Starting e2e stack (${DB_FLAVOR}, mygramdb=${MYGRAMDB_IMAGE:-ghcr.io/libraz/mygram-db:${MYGRAMDB_VERSION:-1.15.0}})"
 if ! MYGRAM_PORT="${MYGRAM_PORT}" MYGRAM_HTTP_PORT="${MYGRAM_HTTP_PORT}" \
   MYGRAM_ADMIN_TOKEN="${MYGRAM_ADMIN_TOKEN}" "${COMPOSE[@]}" up -d --wait; then
   echo "ERROR: e2e stack did not come up" >&2
@@ -114,4 +114,4 @@ echo "==> Running e2e suite"
 cd "${REPO_ROOT}"
 MYGRAM_E2E_SEEDED=1 MYGRAM_HOST=127.0.0.1 MYGRAM_PORT="${MYGRAM_PORT}" \
   MYGRAM_ADMIN_TOKEN="${E2E_ADMIN_TOKEN}" \
-  "${PYTHON:-python}" -m pytest tests/test_e2e.py "$@"
+  ${PYTHON:-uv run python} -m pytest tests/test_e2e.py "$@"

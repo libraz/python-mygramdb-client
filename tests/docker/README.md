@@ -16,7 +16,7 @@ Equivalent manual steps:
 
 ```bash
 docker compose -f tests/docker/docker-compose.yml up -d --wait
-MYGRAM_E2E_SEEDED=1 MYGRAM_PORT=11016 pytest tests/test_e2e.py
+MYGRAM_E2E_SEEDED=1 MYGRAM_PORT=11016 uv run pytest tests/test_e2e.py
 docker compose -f tests/docker/docker-compose.yml down -v
 ```
 
@@ -28,22 +28,22 @@ reaching whatever listens on a well-known port. To run the suite against a
 server you started yourself, unseeded:
 
 ```bash
-MYGRAM_E2E=1 MYGRAM_PORT=<port> MYGRAM_ADMIN_TOKEN=<token> pytest tests/test_e2e.py
+MYGRAM_E2E=1 MYGRAM_PORT=<port> MYGRAM_ADMIN_TOKEN=<token> uv run pytest tests/test_e2e.py
 ```
 
 ## Knobs (environment variables)
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MYGRAMDB_VERSION` | `1.14.0` | Server image tag (`ghcr.io/libraz/mygram-db:<tag>`; e.g. `1.8.0`, `latest`) |
-| `MYGRAMDB_IMAGE` | `ghcr.io/libraz/mygram-db:$MYGRAMDB_VERSION` | Full server image reference, overriding `MYGRAMDB_VERSION` (e.g. a local build such as `mygramdb:1.14.0`) |
+| `MYGRAMDB_VERSION` | `1.15.0` | Server image tag (`ghcr.io/libraz/mygram-db:<tag>`; e.g. `1.8.0`, `latest`) |
+| `MYGRAMDB_IMAGE` | `ghcr.io/libraz/mygram-db:$MYGRAMDB_VERSION` | Full server image reference, overriding `MYGRAMDB_VERSION` (e.g. a local build such as `mygramdb:1.15.0`) |
 | `DB_FLAVOR` | `mysql` | `mysql` or `mariadb`; selects the compose file and seed database |
 | `MYSQL_VERSION` | `8.4` | MySQL image tag (used when `DB_FLAVOR=mysql`) |
 | `MARIADB_VERSION` | `11.8` | MariaDB image tag (used when `DB_FLAVOR=mariadb`) |
 | `MYGRAM_PORT` | `11016` | Host port mapped to the server's TCP API |
 | `MYGRAM_HTTP_PORT` | `18080` | Host port mapped to the server's HTTP/health API |
 | `MYGRAM_ADMIN_TOKEN` | `e2e_admin_token` | Administrative token given to the server and, when it supports `AUTH`, to the client |
-| `PYTHON` | `python` | Interpreter used to run pytest |
+| `PYTHON` | `uv run python` | Interpreter used to run pytest |
 | `KEEP_UP` | `0` | When `1`, leave the stack running after tests (debugging) |
 
 ```bash
