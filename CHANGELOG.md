@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-26
+
+Tracks MygramDB **v1.15.0**, which adds no command or option; the fixes below
+bring the client in line with it. The e2e docker stack defaults to the `1.15.0`
+server image.
+
+### Changed
+
+- `sync()` refuses a bare table named `STATUS` or `STOP`. The server reads either
+  word as a subcommand, so `SYNC STOP` cancelled every running sync
+
+### Fixed
+
+- A cancelled command (by `asyncio.wait_for`, for example) closes the connection.
+  Its late reply used to be read as the answer to the next command. A pool or
+  `auto_reconnect` reconnects by itself; otherwise call `connect()` again
+- A sort column named `BY`, `ASC` or `DESC` is quoted; the server read it as a
+  `SORT` keyword
+- Highlighted searches with an `IS NOT NULL` filter, a quoted sort keyword, or a
+  term such as `main()` after `AND` are read to the right end of the reply
+- An expression with a top-level `OR` may start with `+` or `-` (`-a OR b` is
+  `(NOT a OR b)`). A prefix that no term follows is an error there instead of
+  being dropped
+
 ## [1.7.0] - 2026-11-30
 
 Follows MygramDB v1.14.0: queries without search text and `IS NULL` /
@@ -433,7 +457,8 @@ Maintenance release. The client API and its behaviour are unchanged.
 - Input validation and error handling
 - Full type hints with dataclasses
 
-[Unreleased]: https://github.com/libraz/python-mygramdb-client/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/libraz/python-mygramdb-client/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/libraz/python-mygramdb-client/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/libraz/python-mygramdb-client/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/libraz/python-mygramdb-client/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/libraz/python-mygramdb-client/compare/v1.5.0...v1.6.0
