@@ -273,20 +273,24 @@ class _Parser:
         parts: List[str] = []
         previous_type = TokenType.END
         pending_not = False
+        pending_prefix = False
+        dangling_prefix = "Expected term after '+' or '-'"
 
         while self._current.type != TokenType.END:
             current = self._current.type
             if current == TokenType.OR:
+                if pending_prefix:
+                    raise ValueError(dangling_prefix)
                 if previous_type in (TokenType.END, TokenType.OR):
                     raise ValueError("Unexpected 'OR' operator")
-                pending_not = False
                 parts.append(" OR ")
                 previous_type = TokenType.OR
                 self._advance()
             elif current in (TokenType.PLUS, TokenType.MINUS):
-                if previous_type in (TokenType.END, TokenType.OR):
+                if previous_type == TokenType.OR:
                     raise ValueError("Expected term next to 'OR'")
                 pending_not = current == TokenType.MINUS
+                pending_prefix = True
                 self._advance()
             elif current == TokenType.RPAREN:
                 raise ValueError("Unexpected ')'")
@@ -309,9 +313,12 @@ class _Parser:
                 if pending_not:
                     parts.append("NOT ")
                     pending_not = False
+                pending_prefix = False
                 parts.append(operand)
                 previous_type = TokenType.RPAREN if is_group else current
 
+        if pending_prefix:
+            raise ValueError(dangling_prefix)
         if previous_type == TokenType.OR:
             raise ValueError("Expected term after 'OR'")
         return "".join(parts)

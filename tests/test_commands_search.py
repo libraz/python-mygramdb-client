@@ -249,6 +249,15 @@ class TestComparisonFilters:
 class TestSortClause:
     """SORT emission, including BM25 relevance via the ``_score`` column."""
 
+    @pytest.mark.parametrize("column, wire", [
+        ("by", '"by"'), ("ASC", '"ASC"'), ("Desc", '"Desc"'), ("byte", "byte"),
+    ])
+    async def test_sort_keyword_column_is_quoted(self, column, wire):
+        command = await capture_command(lambda c: c.search(
+            "articles", "hello", SearchOptions(sort_column=column),
+        ))
+        assert f" SORT {wire} DESC" in command
+
     async def test_score_sort_desc(self):
         cmd = await build_search_command(
             "articles", "hello",

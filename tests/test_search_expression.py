@@ -368,3 +368,23 @@ class TestOrOperatorBoundaries:
 
     def test_or_after_a_prefix_is_a_plain_term(self):
         assert parse_search_expression("+OR").required_terms == ["OR"]
+
+
+class TestTopLevelOrWithPrefixes:
+    """A + or - may open an OR expression, but must have an operand."""
+
+    @pytest.mark.parametrize("expression, expected", [
+        ("+a OR b", "(a OR b)"),
+        ("-a OR b", "(NOT a OR b)"),
+        ("-(a b) OR c", "(NOT (a b) OR c)"),
+        ("a OR b -c", "(a OR b NOT c)"),
+    ])
+    def test_leading_prefix(self, expression, expected):
+        assert convert_search_expression(expression) == expected
+
+    @pytest.mark.parametrize("expression", [
+        "a - OR b", "a OR b -", "a OR b +", "+ OR a", "a OR -b",
+    ])
+    def test_dangling_prefix_is_refused(self, expression):
+        with pytest.raises(ValueError):
+            convert_search_expression(expression)

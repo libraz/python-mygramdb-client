@@ -381,3 +381,23 @@ class TestClientReadsPerCommandFrames:
         finally:
             await client.disconnect()
             server.close()
+
+
+class TestHighlightAfterVariableLengthOperands:
+    """Where HIGHLIGHT is a clause after operands whose length depends on their words."""
+
+    @pytest.mark.parametrize("command, expected", [
+        ("SEARCH t k FILTER a IS NULL HIGHLIGHT", True),
+        ("SEARCH t k FILTER a is not null HIGHLIGHT LIMIT 10", True),
+        ("SEARCH t k FILTER a IS NOT NULL FILTER b = 1 HIGHLIGHT", True),
+        ("SEARCH t k FILTER a IS NOT NULL LIMIT 10", False),
+        ('SEARCH t k SORT "by" ASC HIGHLIGHT', True),
+        ('SEARCH t k SORT "desc" DESC HIGHLIGHT', True),
+        ("SEARCH t k SORT BY a DESC HIGHLIGHT", True),
+        ("SEARCH t k SORT DESC HIGHLIGHT", True),
+        ("SEARCH t k AND main() NOT x HIGHLIGHT", True),
+        ("SEARCH t k AND main() NOT HIGHLIGHT", False),
+        ("SEARCH t k AND (a OR b) HIGHLIGHT", True),
+    ])
+    def test_highlight_flag(self, command, expected):
+        assert begin_response_frame(command, False).highlight is expected

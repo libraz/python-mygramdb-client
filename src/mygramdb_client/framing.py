@@ -180,8 +180,8 @@ def _skip_search_text(tokens: Sequence[RequestToken], start: int) -> int:
     Find where the server ends a SEARCH's search text.
 
     The text is a Boolean expression when it opens with NOT, or when a
-    top-level OR, or a parenthesized group after a top-level AND/NOT, comes
-    before the first clause keyword. A Boolean expression ends only at a
+    top-level OR, or a token opening a parenthesized group after a top-level
+    AND/NOT, comes before the first clause keyword. A Boolean expression ends only at a
     top-level non-expression clause keyword; a flat one also at AND, OR or
     NOT. Quoted tokens are never keywords and their parentheses never count.
 
@@ -202,7 +202,7 @@ def _skip_search_text(tokens: Sequence[RequestToken], start: int) -> int:
         if token.quoted:
             continue
         text = token.text
-        if depth == 0 and seen_operator and "(" in text:
+        if depth == 0 and seen_operator and text.startswith("("):
             boolean_expression = True
         depth += _paren_delta(text)
         if depth == 0 and (
@@ -231,6 +231,15 @@ def _skip_search_text(tokens: Sequence[RequestToken], start: int) -> int:
     return pos
 
 
+def _keyword_at(tokens: Sequence[RequestToken], index: int, keyword: str) -> bool:
+    """Whether the token at ``index`` is the unquoted, upper-case ``keyword``."""
+    return (
+        index < len(tokens)
+        and not tokens[index].quoted
+        and _equals_ignore_case(tokens[index].text, keyword)
+    )
+
+
 def _starts_with_operator(value: str) -> bool:
     return bool(value) and value[0] in "=<>!"
 
@@ -240,7 +249,8 @@ def _skip_filter_operands(tokens: Sequence[RequestToken], pos: int) -> int:
     Skip the operands of a FILTER clause the way the server consumes them.
 
     A token holding the operator (``col=value``, or ``col=`` followed by the
-    value) is one or two tokens; otherwise the clause takes ``col op value``.
+    value) is one or two tokens; ``col IS NULL`` and ``col IS NOT NULL`` are
+    three and four; otherwise the clause takes ``col op value``.
 
     Args:
         pos: Index just after FILTER.
@@ -266,13 +276,18 @@ def _skip_filter_operands(tokens: Sequence[RequestToken], pos: int) -> int:
         ):
             return pos + 2
         break
+    if _keyword_at(tokens, pos + 1, "IS"):
+        if _keyword_at(tokens, pos + 2, "NULL"):
+            return pos + 3
+        if _keyword_at(tokens, pos + 2, "NOT") and _keyword_at(tokens, pos + 3, "NULL"):
+            return pos + 4
     return pos + _SEPARATE_FILTER_OPERANDS
 
 
 def _skip_sort_operands(tokens: Sequence[RequestToken], pos: int) -> int:
     """
     Skip the operands of a SORT clause: ``[BY] col [ASC|DESC]`` or
-    ``[BY] ASC|DESC``.
+    ``[BY] ASC|DESC``. A quoted BY, ASC or DESC names a column.
 
     Args:
         pos: Index just after SORT.
@@ -281,15 +296,10 @@ def _skip_sort_operands(tokens: Sequence[RequestToken], pos: int) -> int:
         Index just after the clause's operands.
     """
 
-    def token_is(index: int, word: str) -> bool:
-        return index < len(tokens) and _equals_ignore_case(
-            decode_request_token(tokens[index]), word
-        )
-
     def is_order(index: int) -> bool:
-        return token_is(index, "ASC") or token_is(index, "DESC")
+        return _keyword_at(tokens, index, "ASC") or _keyword_at(tokens, index, "DESC")
 
-    if token_is(pos, "BY"):
+    if _keyword_at(tokens, pos, "BY"):
         pos += 1
     if is_order(pos):
         return pos + 1
@@ -309,11 +319,7 @@ def _search_requests_highlight(tokens: Sequence[RequestToken]) -> bool:
     """
 
     def keyword_at(index: int, keyword: str) -> bool:
-        return (
-            index < len(tokens)
-            and not tokens[index].quoted
-            and _equals_ignore_case(tokens[index].text, keyword)
-        )
+        return _keyword_at(tokens, index, keyword)
 
     pos = _skip_search_text(tokens, _SEARCH_TEXT_START)
     while pos < len(tokens):

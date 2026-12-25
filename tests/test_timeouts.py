@@ -1,4 +1,5 @@
 """Tests for timeout separation and TCP keepalive."""
+import asyncio
 import socket
 
 import pytest
@@ -83,5 +84,24 @@ async def test_keepalive_can_be_disabled():
         try:
             sock = client._writer.get_extra_info("socket")
             assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) == 0
+        finally:
+            await client.disconnect()
+
+
+async def test_cancelled_command_drops_connection():
+    """A cancelled command leaves its reply in flight, so the socket goes too."""
+    async with FakeMygramServer() as server:
+        client = MygramClient(
+            ClientConfig(host=server.host, port=server.port, auto_reconnect=True)
+        )
+        await client.connect()
+        try:
+            server.delay_next_request = 0.2
+            with pytest.raises(asyncio.TimeoutError):
+                await asyncio.wait_for(client.info(), 0.05)
+            assert client.is_connected() is False
+            await asyncio.sleep(0.2)
+            assert (await client.search("articles", "hello")).total_count == 1
+            assert server.connections == 2
         finally:
             await client.disconnect()

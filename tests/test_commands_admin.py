@@ -56,6 +56,11 @@ class TestSyncFamily:
         assert commands[0] == "SYNC app_db.articles"
         assert "SYNC STARTED" in result
 
+    @pytest.mark.parametrize("table", ["STATUS", "stop"])
+    def test_sync_refuses_subcommand_names(self, table):
+        with pytest.raises(InputValidationError, match="SYNC subcommand"):
+            run_capturing(lambda c: c.sync(table), response="OK SYNC STARTED")
+
     def test_sync_status_round_trip(self):
         commands, result = run_capturing(
             lambda c: c.sync_status(),

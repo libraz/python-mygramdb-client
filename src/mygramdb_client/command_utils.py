@@ -432,6 +432,34 @@ def validate_table_name(table: str) -> None:
             )
 
 
+def validate_sync_table(table: str) -> None:
+    """
+    Validate the table of a ``SYNC <table>`` command.
+
+    The server reads STATUS and STOP as SYNC subcommands, so ``SYNC STOP``
+    would cancel every running sync instead of starting one.
+
+    Args:
+        table: The table name to validate.
+
+    Raises:
+        InputValidationError: If the name is unsafe or a SYNC subcommand.
+    """
+    validate_identifier(table, "table name")
+    if table.upper() in ("STATUS", "STOP"):
+        raise InputValidationError(
+            f"Table name {table!r} is a SYNC subcommand; qualify it as database.table"
+        )
+
+
+def sort_column_to_wire(column: str) -> str:
+    """
+    Quote a column named BY, ASC or DESC, which the server reads as a SORT
+    keyword when bare; every other identifier goes bare.
+    """
+    return f'"{column}"' if column.upper() in ("BY", "ASC", "DESC") else column
+
+
 def validate_fuzzy(distance: int) -> None:
     """
     Validate a FUZZY edit distance. Accepts 0 (disables), 1 or 2.

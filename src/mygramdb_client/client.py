@@ -20,11 +20,13 @@ from .command_utils import (
     filter_op_takes_value,
     is_blank,
     quote_command_argument,
+    sort_column_to_wire,
     validate_facet_column,
     validate_fuzzy,
     validate_highlight,
     validate_identifier,
     validate_query_text,
+    validate_sync_table,
 )
 from .errors import (
     ConnectionError,
@@ -444,7 +446,8 @@ class MygramClient:
         # server orders by primary key descending, so only the ascending case
         # needs the bare `SORT ASC` shorthand.
         if opts.sort_column:
-            parts.extend(["SORT", opts.sort_column, "DESC" if opts.sort_desc else "ASC"])
+            direction = "DESC" if opts.sort_desc else "ASC"
+            parts.extend(["SORT", sort_column_to_wire(opts.sort_column), direction])
         elif not opts.sort_desc:
             parts.extend(["SORT", "ASC"])
 
@@ -1014,7 +1017,7 @@ class MygramClient:
         Raises:
             ProtocolError: When the server rejects the request.
         """
-        validate_identifier(table, "table name")
+        validate_sync_table(table)
         response = await self.send_command(f"SYNC {table}")
         if not response.startswith("OK"):
             raise ProtocolError(f"Failed to start sync: {response}")
@@ -1112,10 +1115,13 @@ class MygramClient:
             # on, so it is safe to reconnect and resend once.
             try:
                 await self._write_command(command)
-            except asyncio.TimeoutError:
-                raise TimeoutError("Command timeout")
+            except asyncio.CancelledError:
+                # The command is already in the transport buffer, so its reply
+                # will still arrive.
+                await self._drop_connection()
+                raise
             except OSError as e:
-                self._connected = False
+                await self._drop_connection()
                 if self.config.auto_reconnect and not reconnected:
                     reconnected = True
                     await self._reconnect()
@@ -1123,32 +1129,21 @@ class MygramClient:
                 raise ConnectionError(f"Connection error: {e}")
 
             # Read phase: past this point the command was delivered, so a
-            # failure is reported rather than silently resent. Any read failure
-            # also tears the connection down: a timed-out or aborted read may
-            # leave the server's (late) response in the kernel buffer, and
-            # reusing the socket would read that stale reply as the next
-            # command's response. TimeoutError is caught explicitly rather than
-            # via asyncio.TimeoutError, which is a distinct class before Python
-            # 3.11 — matching on it there lets the custom TimeoutError fall
-            # through to the OSError branch and be mis-reported as a
-            # ConnectionError.
+            # failure is reported rather than silently resent. Any exit without
+            # a whole reply, a cancelled task included, drops the connection:
+            # the rest of that reply would otherwise be read as the answer to
+            # the next command.
             try:
                 response = await self._read_response(command)
-            except TimeoutError:
-                self._connected = False
-                raise
-            except ConnectionError:
-                # EOF from _read_response: mark dead so the next call can heal.
-                self._connected = False
-                raise
-            except ProtocolError:
-                # The frame cap tripped: the rest of the oversized response is
-                # still in flight, so the socket cannot be reused.
-                self._connected = False
+            except (TimeoutError, ConnectionError):
+                await self._drop_connection()
                 raise
             except OSError as e:
-                self._connected = False
+                await self._drop_connection()
                 raise ConnectionError(f"Connection error: {e}")
+            except BaseException:
+                await self._drop_connection()
+                raise
 
             return self._decode_response(response)
 
