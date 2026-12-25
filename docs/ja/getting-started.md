@@ -6,16 +6,16 @@
 
 ## インストール
 
-### GitHub からのインストール
+### PyPI からインストール
 
 ```bash
-pip install git+https://github.com/libraz/python-mygramdb-client.git
+pip install mygramdb-client
 ```
 
-### rye を使用する場合
+### uv を使用する場合
 
 ```bash
-rye add mygramdb-client --git https://github.com/libraz/python-mygramdb-client.git
+uv add mygramdb-client
 ```
 
 ### ソースからインストール
@@ -23,10 +23,8 @@ rye add mygramdb-client --git https://github.com/libraz/python-mygramdb-client.g
 ```bash
 git clone https://github.com/libraz/python-mygramdb-client.git
 cd python-mygramdb-client
-rye sync
+uv sync
 ```
-
-> **Note:** PyPI への登録は将来的に予定しています。
 
 ## 必要条件
 

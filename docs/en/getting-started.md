@@ -6,16 +6,16 @@ This guide will help you get started with the mygramdb-client Python library.
 
 ## Installation
 
-### From GitHub
+### From PyPI
 
 ```bash
-pip install git+https://github.com/libraz/python-mygramdb-client.git
+pip install mygramdb-client
 ```
 
-### Using rye
+### Using uv
 
 ```bash
-rye add mygramdb-client --git https://github.com/libraz/python-mygramdb-client.git
+uv add mygramdb-client
 ```
 
 ### From source
@@ -23,10 +23,8 @@ rye add mygramdb-client --git https://github.com/libraz/python-mygramdb-client.g
 ```bash
 git clone https://github.com/libraz/python-mygramdb-client.git
 cd python-mygramdb-client
-rye sync
+uv sync
 ```
-
-> **Note:** PyPI registration is planned for the future.
 
 ## Requirements
 
