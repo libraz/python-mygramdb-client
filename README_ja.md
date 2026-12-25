@@ -9,7 +9,7 @@
 
 [MygramDB](https://github.com/libraz/mygram-db/) 用の Python クライアントライブラリです。MygramDB は MySQL レプリケーションに対応した高性能なインメモリ全文検索エンジンです。
 
-**対応サーバー:** MygramDB 1.6 以降に対応し、1.14.0 までのプロトコルを実装しています。検索テキストなしの全行列挙（`QueryMode.MATCH_ALL`）と `IS NULL` / `IS NOT NULL` フィルタには MygramDB 1.14 以降、`ServerInfo.readiness_reason` には 1.13 以降が必要です。サーバーは自身より新しいオプションを拒否し、古いサーバーの `ERROR` には数値コードが付きません。新しいサーバーを必要とするオプションは [API リファレンス](docs/ja/api-reference.md)に明記しています。
+**対応サーバー:** MygramDB 1.6 以降に対応し、1.15.0 までのプロトコルを実装しています。検索テキストなしの全行列挙（`QueryMode.MATCH_ALL`）と `IS NULL` / `IS NOT NULL` フィルタには MygramDB 1.14 以降、`ServerInfo.readiness_reason` には 1.13 以降が必要です。サーバーは自身より新しいオプションを拒否し、古いサーバーの `ERROR` には数値コードが付きません。新しいサーバーを必要とするオプションは [API リファレンス](docs/ja/api-reference.md)に明記しています。
 
 <img src="docs/images/request-path-ja.svg" alt="検索の呼び出しがアプリケーションからクライアントの検証とクォート処理を経て TCP で MygramDB サーバーに届き、応答がデコードされて戻る流れと、MySQL が binlog レプリケーションでサーバーを更新する関係を示した図です。" width="960">
 
@@ -48,7 +48,7 @@ pip install mygramdb-client
 ```bash
 git clone https://github.com/libraz/python-mygramdb-client.git
 cd python-mygramdb-client
-rye sync
+uv sync
 ```
 
 ## クイックスタート
@@ -363,11 +363,11 @@ from mygramdb_client import (
 ## 開発
 
 ```bash
-rye sync              # 依存関係をインストール
-rye run pytest        # ユニットテストを実行（e2e スイートはオプトインでスキップ）
-rye run pytest -v     # ユニットテストを実行（詳細表示）
+uv sync               # 依存関係をインストール
+uv run pytest         # ユニットテストを実行（e2e スイートはオプトインでスキップ）
+uv run pytest -v      # ユニットテストを実行（詳細表示）
 tests/docker/run-e2e.sh   # スクリプトが起動するサーバーで e2e スイートを実行
-rye run flake8 src tests  # リント
+uv run flake8 src tests   # リント
 ```
 
 ## ライセンス

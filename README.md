@@ -9,7 +9,7 @@
 
 Python client library for [MygramDB](https://github.com/libraz/mygram-db/) — a high-performance in-memory full-text search engine with MySQL replication support.
 
-**Server compatibility:** MygramDB 1.6 or later, with the protocol implemented through 1.14.0. Listing every row without search text (`QueryMode.MATCH_ALL`) and `IS NULL` / `IS NOT NULL` filters need MygramDB 1.14 or later; `ServerInfo.readiness_reason` needs 1.13 or later. A server rejects options it predates, and an older server's `ERROR` frames carry no numeric code; the [API reference](https://github.com/libraz/python-mygramdb-client/blob/main/docs/en/api-reference.md) marks each option that needs a newer server.
+**Server compatibility:** MygramDB 1.6 or later, with the protocol implemented through 1.15.0. Listing every row without search text (`QueryMode.MATCH_ALL`) and `IS NULL` / `IS NOT NULL` filters need MygramDB 1.14 or later; `ServerInfo.readiness_reason` needs 1.13 or later. A server rejects options it predates, and an older server's `ERROR` frames carry no numeric code; the [API reference](https://github.com/libraz/python-mygramdb-client/blob/main/docs/en/api-reference.md) marks each option that needs a newer server.
 
 <img src="https://raw.githubusercontent.com/libraz/python-mygramdb-client/main/docs/images/request-path.svg" alt="A search call passing from the application through the client's validation and wire-quoting steps to the MygramDB server over TCP, with the response decoded on the way back and MySQL feeding the server through binlog replication." width="960">
 
@@ -48,7 +48,7 @@ pip install mygramdb-client
 ```bash
 git clone https://github.com/libraz/python-mygramdb-client.git
 cd python-mygramdb-client
-rye sync
+uv sync
 ```
 
 ## Quick Start
@@ -398,11 +398,11 @@ from mygramdb_client import (
 ## Development
 
 ```bash
-rye sync              # Install dependencies
-rye run pytest        # Run unit tests (the e2e suite is opt-in and skipped)
-rye run pytest -v     # Run unit tests (verbose)
+uv sync               # Install dependencies
+uv run pytest         # Run unit tests (the e2e suite is opt-in and skipped)
+uv run pytest -v      # Run unit tests (verbose)
 tests/docker/run-e2e.sh   # Run the e2e suite against a server it starts
-rye run flake8 src tests  # Lint
+uv run flake8 src tests   # Lint
 ```
 
 ## License

@@ -19,7 +19,7 @@ The search expression parser converts web-style search expressions into MygramDB
 
 `OR` is an operator only as a whole token: delimited by whitespace, a parenthesis or a double quote on both sides, and not directly after a `+`/`-`. Terms that merely begin with it (`OR-tools`, `OR回路`) stay ordinary terms.
 
-An expression with a top-level `OR` is one group, because implicit AND binds tighter than `OR`: `a OR b c` converts to `(a OR b c)`, which is also what `(a OR b c)` means, so a bare expression and its parenthesized form are equivalent. Inside a group, `-` negates only the next operand and a nested group counts as one operand: `(a -(b c))` converts to `((a NOT (b c)))`.
+An expression with a top-level `OR` is one group, because implicit AND binds tighter than `OR`: `a OR b c` converts to `(a OR b c)`, which is also what `(a OR b c)` means, so a bare expression and its parenthesized form are equivalent. Inside a group, `-` negates only the next operand and a nested group counts as one operand: `(a -(b c))` converts to `((a NOT (b c)))`. An expression with a top-level `OR` may open with a prefix (`-a OR b` converts to `(NOT a OR b)`); a prefix that no term follows there is an error.
 
 A term that collides with a clause keyword (`AND`, `OR`, `NOT`, `FILTER`, `SORT`, `LIMIT`, `OFFSET`, `HIGHLIGHT`, `FUZZY`, `FACET`, `ORDER`) is quoted automatically wherever the parser emits it onto the wire, so it matches as literal text instead of being read as an operator: `convert_search_expression('golang not')` produces `golang AND "not"`. A `+`/`-` inside a word (`COVID-19`, `e-mail`, `C++`) is left alone; only a `+`/`-` at a token boundary is an operator.
 

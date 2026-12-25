@@ -358,7 +358,9 @@ async def sync(table: str) -> str
 ```
 
 Start an on-demand full reload of a table (`SYNC <table>`). Accepts a bare or
-`database.table` identity. Returns the server acknowledgement.
+`database.table` identity. Returns the server acknowledgement. A bare table
+named `STATUS` or `STOP` is refused, because the server reads either word as a
+subcommand; qualify it with its database.
 
 #### sync_status()
 
@@ -578,6 +580,10 @@ class ClientConfig:
 `auto_reconnect` only resends when the socket is found dead *before* the request
 is written; a drop *after* the write is surfaced as `ConnectionError` without
 resending, so a possibly-applied command is never silently repeated.
+
+A command that times out, or is cancelled (by `asyncio.wait_for`, for example),
+before its whole reply arrived closes the connection, because the late reply
+would otherwise be read as the answer to the next command.
 
 `command_timeout` is one deadline for the whole response, not a timer restarted
 by each socket read, so a server that trickles bytes cannot hold a command open
